@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>Golf Vintertræning</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0d1712">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#0d1712;--card:#16251c;--card2:#1c2f23;--line:#27402f;--txt:#e9f2ec;--mut:#8fa598;--acc:#4ade80;--accd:#166534;--red:#f87171;--gold:#fbbf24}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px}
+body{padding:calc(12px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+h1{font-size:20px;margin:4px 0 12px;letter-spacing:.2px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:20px 4px 8px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 12px;margin-bottom:8px;cursor:pointer;user-select:none}
+.row.ok{background:var(--accd);border-color:#22803f}
+.box{width:30px;height:30px;border-radius:9px;border:2px solid var(--mut);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+.row.ok .box{background:var(--acc);border-color:var(--acc);color:#052e12}
+.nm{flex:1;font-size:16px}
+.nm small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.row.ok .nm small{color:#b6e8c4}
+.st{text-align:right;font-weight:700;white-space:nowrap}
+.st small{display:block;font-weight:400;color:var(--mut);font-size:11px}
+.row.ok .st small{color:#b6e8c4}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0a120d;border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;padding:6px 0;border-radius:10px}
+nav button b{display:block;font-size:20px;margin-bottom:2px}
+nav button.on{color:var(--acc);background:var(--card)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.top .d{flex:1;text-align:center;font-weight:700;text-transform:capitalize}
+.ib{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;width:44px;height:44px;font-size:20px}
+.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .25s}
+.btn{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#052e12}
+.btn.d{color:var(--red)}
+.btn.w{width:100%}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns .btn{flex:1;min-width:120px}
+input,select,textarea{width:100%;background:#0f1d15;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font-size:16px;font-family:inherit}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 2px 4px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.tile b{display:block;font-size:24px;color:var(--acc)}
+.tile span{font-size:11px;color:var(--mut)}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.big button{height:150px;border-radius:20px;border:0;font-size:26px;font-weight:800;color:#fff}
+.big .h{background:#15803d}.big .m{background:#991b1b}
+.cnt{text-align:center;font-size:54px;font-weight:800;color:var(--acc);line-height:1.1}
+.cnt small{font-size:20px;color:var(--mut);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:99px;padding:9px 14px;font-size:14px}
+.chip.on{background:var(--acc);color:#052e12;border-color:var(--acc);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600;font-size:12px}
+.mut{color:var(--mut);font-size:13px}
+.pos{color:var(--acc)}.neg{color:var(--red)}
+.flash{background:var(--accd);border:1px solid #22803f;border-radius:14px;padding:12px;margin-bottom:10px;font-weight:600}
+.warn{background:#3a2d08;border:1px solid #6b5210;border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:4px}
+.heat i{aspect-ratio:1;border-radius:5px;background:var(--card2);display:block}
+.heat i.l1{background:#1d4a2c}.heat i.l2{background:#23773f}.heat i.l3{background:#2fa356}.heat i.l4{background:var(--acc)}
+.heat i.rest{background:#3b3b3b}.heat i.fut{opacity:.25}
+.li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.li:last-child{border:0}
+.x{background:none;border:0;color:var(--red);font-size:18px;padding:4px 8px}
+.sp{vertical-align:middle}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<script>
+(()=>{
+'use strict';
+const KEY='golf-vinter-v1';
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const a=s.split('-').map(Number);return new Date(a[0],a[1]-1,a[2])};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return fmt(d)};
+const today=()=>fmt(new Date());
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
+const f1=n=>n==null?'–':String(Math.round(n*10)/10).replace('.',',');
+const f0=n=>n==null?'–':String(Math.round(n));
+const sum=a=>a.reduce((x,y)=>x+y,0);
+
+const defaults=()=>({
+  v:1,goalPutts:25,goalSwing:50,
+  smid:[{id:'ob_h',name:'Open book højre'},{id:'ob_v',name:'Open book venstre'},{id:'glute',name:'Glutebridges'},{id:'deadbug',name:'Deadbug'},{id:'krumsvaj',name:'Krum/svaj'},{id:'cobra',name:'Cobra/baby'}],
+  styrke:[{id:'squat',name:'Squat'},{id:'planke',name:'Planke'},{id:'udfald',name:'Udfald'},{id:'pushup',name:'Armstrækninger'},{id:'rotation',name:'Rotationsøvelse med elastik'}],
+  clubs:['Driver','3-træ','5-træ','Hybrid','4-jern','5-jern','6-jern','7-jern','8-jern','9-jern','PW','52°','56°','60°'],
+  checks:{},rest:{},putts:[],shots:[],live:null,lastBackup:0
+});
+let db=defaults();
+try{const r=localStorage.getItem(KEY);if(r){db=Object.assign(defaults(),JSON.parse(r))}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+
+const S={tab:'today',date:today(),club:null,form:{dist:'2'},flash:''};
+
+/* ---------- data helpers ---------- */
+function items(){
+  const a=[{id:'putt',g:'Golf',name:db.goalPutts+' holede puts'},{id:'swing',g:'Golf',name:db.goalSwing+' sving med svingtræner'}];
+  db.smid.forEach(x=>a.push({id:x.id,g:'Smidighed',name:x.name}));
+  db.styrke.forEach(x=>a.push({id:x.id,g:'Styrke',name:x.name}));
+  return a;
+}
+const autoPutt=d=>db.putts.some(p=>p.date===d&&p.done);
+const done=(d,id)=>!!((db.checks[d]&&db.checks[d][id])||(id==='putt'&&autoPutt(d)));
+const isRest=d=>!!db.rest[d];
+function firstDate(){
+  const ds=[today()].concat(Object.keys(db.checks),Object.keys(db.rest),db.putts.map(p=>p.date),db.shots.map(p=>p.date));
+  return ds.sort()[0];
+}
+function streakInfo(id,first){
+  const t=today();let cur=0,d=t;
+  for(let i=0;i<5000&&d>=first;i++){
+    if(isRest(d)){d=addDays(d,-1);continue}
+    if(done(d,id))cur++;else if(d!==t)break;
+    d=addDays(d,-1);
+  }
+  let best=0,run=0;
+  for(let x=first;x<=t;x=addDays(x,1)){
+    if(isRest(x))continue;
+    if(done(x,id)){run++;if(run>best)best=run}else if(x!==t)run=0;
+  }
+  return{cur,best};
+}
+function liveStats(){
+  const q=db.live?db.live.seq:[];let holed=sum(q),best=0,run=0;
+  q.forEach(v=>{if(v){run++;if(run>best)best=run}else run=0});
+  return{att:q.length,holed,cur:run,best};
+}
+function dayLabel(d){return parse(d).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'long'})}
+
+/* ---------- views ---------- */
+function spark(v){
+  if(v.length<2)return '';
+  const w=110,h=28,mn=Math.min(...v),mx=Math.max(...v),r=(mx-mn)||1;
+  const p=v.map((y,i)=>(i/(v.length-1)*w).toFixed(1)+','+(h-2-((y-mn)/r)*(h-4)).toFixed(1)).join(' ');
+  return '<svg class="sp" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><polyline fill="none" stroke="#4ade80" stroke-width="2" stroke-linejoin="round" points="'+p+'"/></svg>';
+}
+function viewToday(){
+  const d=S.date,it=items(),first=firstDate(),rest=isRest(d);
+  const n=it.filter(i=>done(d,i.id)).length,pct=it.length?Math.round(n/it.length*100):0;
+  let h='';
+  if(db.lastBackup&&(Date.now()-db.lastBackup)>14*864e5||(!db.lastBackup&&(db.putts.length+db.shots.length+Object.keys(db.checks).length)>10))
+    h+='<div class="warn">Du har ikke taget backup i et stykke tid. Gå til Mere og tryk Eksportér.</div>';
+  h+='<div class="top"><button class="ib" data-a="prev">‹</button><div class="d">'+dayLabel(d)+'</div>'+(d<today()?'<button class="ib" data-a="next">›</button>':'<span style="width:44px"></span>')+'</div>';
+  if(d!==today())h+='<div style="margin-bottom:10px"><button class="btn w" data-a="now">Tilbage til i dag</button></div>';
+  h+='<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>'+(rest?'Hviledag':n+' af '+it.length+' øvelser')+'</b><span class="mut">'+(rest?'streaks pauses':pct+'%')+'</span></div><div class="bar"><i style="width:'+(rest?0:pct)+'%"></i></div></div>';
+  let g='';
+  it.forEach(i=>{
+    if(i.g!==g){g=i.g;h+='<h2>'+g+'</h2>'}
+    const ok=done(d,i.id),s=streakInfo(i.id,first);
+    let extra='';
+    if(i.id==='putt'){const hd=sum(db.putts.filter(p=>p.date===d).map(p=>p.holed));extra='<small>Holet i dag: '+hd+(autoPutt(d)?' · fuldført i session':'')+'</small>'}
+    h+='<div class="row'+(ok?' ok':'')+'" data-a="tog" data-id="'+i.id+'"><div class="box">'+(ok?'✓':'')+'</div><div class="nm">'+esc(i.name)+extra+'</div><div class="st">🔥 '+s.cur+'<small>rekord '+s.best+'</small></div></div>';
+  });
+  h+='<div style="margin-top:14px"><button class="btn w" data-a="rest">'+(rest?'Fjern hviledag':'Markér som hviledag')+'</button></div>';
+  h+='<p class="mut" style="text-align:center">Hviledage bryder ikke dine streaks.</p>';
+  return h;
+}
+function viewPutts(){
+  let h='';
+  if(S.flash){h+='<div class="flash">'+esc(S.flash)+'</div>'}
+  const goal=db.goalPutts;
+  if(db.live){
+    const s=liveStats(),pc=s.att?Math.round(s.holed/s.att*100):0;
+    h+='<h1>Puttesession · '+f1(num(db.live.dist))+' m</h1>';
+    h+='<div class="card"><div class="cnt">'+s.holed+' <small>/ '+goal+' holet</small></div><div class="bar" style="margin-top:10px"><i style="width:'+Math.min(100,s.holed/goal*100)+'%"></i></div></div>';
+    h+='<div class="g2" style="margin-bottom:6px"><div class="tile"><b>'+s.att+'</b><span>Forsøg</span></div><div class="tile"><b>'+pc+'%</b><span>Hit-rate</span></div><div class="tile"><b>'+s.cur+'</b><span>Stribe nu</span></div><div class="tile"><b>'+s.best+'</b><span>Bedste stribe</span></div></div>';
+    h+='<div class="big"><button class="h" data-a="hit">HOLET</button><button class="m" data-a="miss">FORBI</button></div>';
+    h+='<div class="btns"><button class="btn" data-a="undo">Fortryd</button><button class="btn p" data-a="stop">Gem og afslut</button><button class="btn d" data-a="discard">Kassér</button></div>';
+  }else{
+    h+='<h1>Puttetræning</h1>';
+    h+='<div class="card"><p style="margin:0 0 6px">Putt til du har holet '+goal+'. Appen tæller forsøg og stribe i træk.</p><label>Afstand</label><select name="dist">'+['1','1.5','2','3','5'].map(x=>'<option value="'+x+'"'+(S.form.dist===x?' selected':'')+'>'+f1(Number(x))+' m</option>').join('')+'</select><div style="margin-top:12px"><button class="btn p w" data-a="start">Start session</button></div></div>';
+  }
+  const all=db.putts,fin=all.filter(p=>p.done);
+  h+='<h2>Totaler</h2><div class="g3"><div class="tile"><b>'+sum(all.map(p=>p.holed))+'</b><span>Holede puts</span></div><div class="tile"><b>'+sum(all.map(p=>p.attempts))+'</b><span>Forsøg</span></div><div class="tile"><b>'+Math.max(0,...all.map(p=>p.best||0))+'</b><span>Længste stribe</span></div></div>';
+  const ds=[...new Set(fin.map(p=>p.dist))].sort((a,b)=>num(a)-num(b));
+  if(ds.length){
+    h+='<h2>Pr. afstand ('+goal+' holet)</h2><div class="card"><table><tr><th>Afstand</th><th>Sess.</th><th>Gns. forsøg</th><th>Rekord</th><th>Hit</th></tr>';
+    ds.forEach(x=>{const a=fin.filter(p=>p.dist===x);h+='<tr><td>'+f1(num(x))+' m</td><td>'+a.length+'</td><td>'+f1(sum(a.map(p=>p.attempts))/a.length)+'</td><td>'+Math.min(...a.map(p=>p.attempts))+'</td><td>'+Math.round(sum(a.map(p=>p.holed))/sum(a.map(p=>p.attempts))*100)+'%</td></tr>'});
+    h+='</table></div>';
+  }
+  if(all.length){
+    h+='<h2>Seneste sessioner</h2><div class="card">';
+    all.slice().reverse().slice(0,8).forEach(p=>{h+='<div class="li"><span>'+parse(p.date).toLocaleDateString('da-DK',{day:'numeric',month:'short'})+' · '+f1(num(p.dist))+' m · '+p.holed+'/'+p.attempts+(p.done?'':' (ikke fuldført)')+' · stribe '+p.best+'</span><button class="x" data-a="delputt" data-id="'+p.id+'">×</button></div>'});
+    h+='</div>';
+  }
+  return h;
+}
+function clubStats(c){
+  const e=db.shots.filter(s=>s.club===c);if(!e.length)return null;
+  const wavg=k=>{const a=e.filter(s=>s[k]!=null);const w=sum(a.map(s=>s.n));return w?sum(a.map(s=>s[k]*s.n))/w:null};
+  const cs=e.filter(s=>s.carry!=null).map(s=>s.carry);
+  let tr=null;if(cs.length>=4){const l=cs.slice(-3),b=cs.slice(0,-3);tr=sum(l)/l.length-sum(b)/b.length}
+  return{n:sum(e.map(s=>s.n)),carry:wavg('carry'),total:wavg('total'),best:cs.length?Math.max(...cs):null,tr,series:cs};
+}
+function viewClubs(){
+  let h='<h1>Slaglængder</h1>';
+  if(S.flash)h+='<div class="flash">'+esc(S.flash)+'</div>';
+  h+='<div class="card"><label>Kølle</label><div class="chips">'+db.clubs.map(c=>'<button class="chip'+(S.club===c?' on':'')+'" data-a="selclub" data-c="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  h+='<div class="g3"><div><label>Antal slag</label><input name="n" inputmode="numeric" placeholder="10" value="'+esc(S.form.n||'')+'"></div><div><label>Gns. carry (m)</label><input name="carry" inputmode="decimal" placeholder="140" value="'+esc(S.form.carry||'')+'"></div><div><label>Gns. total (m)</label><input name="total" inputmode="decimal" placeholder="152" value="'+esc(S.form.total||'')+'"></div></div>';
+  h+='<div style="margin-top:12px"><button class="btn p w" data-a="addshot">Gem for '+(S.club?esc(S.club):'…')+'</button></div><p class="mut" style="margin:8px 2px 0">Aflæs gennemsnit pr. kølle i Toptracer efter sessionen og indtast her.</p></div>';
+  const tot=sum(db.shots.map(s=>s.n));
+  h+='<h2>Total</h2><div class="g2"><div class="tile"><b>'+tot+'</b><span>Slag i alt</span></div><div class="tile"><b>'+db.shots.length+'</b><span>Registreringer</span></div></div>';
+  const rows=db.clubs.map(c=>({c,s:clubStats(c)})).filter(x=>x.s);
+  if(rows.length){
+    h+='<h2>Pr. kølle</h2>';
+    rows.forEach(x=>{const s=x.s;h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+esc(x.c)+'</b>'+spark(s.series)+'</div><div class="g3" style="margin-top:8px"><div class="tile"><b>'+f0(s.carry)+'</b><span>Gns. carry</span></div><div class="tile"><b>'+f0(s.total)+'</b><span>Gns. total</span></div><div class="tile"><b>'+s.n+'</b><span>Slag</span></div></div><div class="mut" style="margin-top:6px">Bedste carry-gns.: '+f0(s.best)+' m'+(s.tr!=null?' · trend: <span class="'+(s.tr>=0?'pos':'neg')+'">'+(s.tr>=0?'+':'')+f1(s.tr)+' m</span>':'')+'</div></div>'});
+    h+='<h2>Seneste registreringer</h2><div class="card">';
+    db.shots.slice().reverse().slice(0,10).forEach(s=>{h+='<div class="li"><span>'+parse(s.date).toLocaleDateString('da-DK',{day:'numeric',month:'short'})+' · '+esc(s.club)+' · '+s.n+' slag · '+f0(s.carry)+' / '+f0(s.total)+' m</span><button class="x" data-a="delshot" data-id="'+s.id+'">×</button></div>'});
+    h+='</div>';
+  }
+  return h;
+}
+function viewStats(){
+  const it=items(),first=firstDate(),t=today();
+  let h='<h1>Statistik</h1>';
+  const dates=[];for(let x=first;x<=t;x=addDays(x,1))dates.push(x);
+  const trained=dates.filter(x=>!isRest(x)&&it.some(i=>done(x,i.id))).length;
+  const swings=dates.filter(x=>done(x,'swing')).length*db.goalSwing;
+  h+='<div class="g3"><div class="tile"><b>'+trained+'</b><span>Træningsdage</span></div><div class="tile"><b>'+sum(db.putts.map(p=>p.holed))+'</b><span>Holede puts</span></div><div class="tile"><b>'+swings+'</b><span>Sving i alt</span></div><div class="tile"><b>'+sum(db.shots.map(s=>s.n))+'</b><span>Slag m. køller</span></div><div class="tile"><b>'+db.putts.filter(p=>p.done).length+'</b><span>Putte-sessioner</span></div><div class="tile"><b>'+Object.keys(db.rest).length+'</b><span>Hviledage</span></div></div>';
+  // heatmap
+  const dow=(parse(t).getDay()+6)%7,mon=addDays(t,-dow),start=addDays(mon,-9*7);
+  h+='<h2>Seneste 10 uger</h2><div class="card"><div class="heat">';
+  for(let i=0;i<70;i++){
+    const x=addDays(start,i);let c='';
+    if(x>t)c='fut';else if(isRest(x))c='rest';else{const r=it.length?it.filter(q=>done(x,q.id)).length/it.length:0;c=r===0?'':'l'+Math.min(4,Math.ceil(r*4))}
+    h+='<i class="'+c+'" title="'+x+'"></i>';
+  }
+  h+='</div><p class="mut" style="margin:8px 0 0">Mørk = ingen, lysegrøn = alt klaret, grå = hviledag. Uge for uge fra venstre mod højre, mandag øverst.</p></div>';
+  // week averages
+  const wk=[];for(let w=0;w<4;w++){const days=[];for(let k=0;k<7;k++){const x=addDays(mon,-w*7+k);if(x<=t&&!isRest(x))days.push(x)}
+    const v=days.length?sum(days.map(x=>it.filter(q=>done(x,q.id)).length))/days.length:0;wk.push(v)}
+  h+='<h2>Gns. øvelser pr. dag</h2><div class="g2"><div class="tile"><b>'+f1(wk[0])+'</b><span>Denne uge (af '+it.length+')</span></div><div class="tile"><b>'+f1(wk[1])+'</b><span>Sidste uge</span></div><div class="tile"><b>'+f1(wk[2])+'</b><span>For 2 uger siden</span></div><div class="tile"><b>'+f1(wk[3])+'</b><span>For 3 uger siden</span></div></div>';
+  // streak table
+  h+='<h2>Streaks</h2><div class="card"><table><tr><th>Øvelse</th><th>Nu</th><th>Rekord</th><th>30 dg.</th></tr>';
+  it.forEach(i=>{const s=streakInfo(i.id,first);const l30=[];for(let k=0;k<30;k++){const x=addDays(t,-k);if(x>=first&&!isRest(x))l30.push(x)}
+    const p=l30.length?Math.round(l30.filter(x=>done(x,i.id)).length/l30.length*100):0;
+    h+='<tr><td>'+esc(i.name)+'</td><td>'+s.cur+'</td><td>'+s.best+'</td><td>'+p+'%</td></tr>'});
+  h+='</table></div>';
+  return h;
+}
+function listEditor(g,title){
+  let h='<h2>'+title+'</h2><div class="card">';
+  db[g].forEach(x=>{h+='<div class="li"><span>'+esc(x.name)+'</span><button class="x" data-a="delex" data-g="'+g+'" data-id="'+x.id+'">×</button></div>'});
+  h+='<div style="display:flex;gap:8px;margin-top:8px"><input name="new_'+g+'" placeholder="Tilføj øvelse" value="'+esc(S.form['new_'+g]||'')+'"><button class="btn p" data-a="addex" data-g="'+g+'">+</button></div></div>';
+  return h;
+}
+function viewMore(){
+  let h='<h1>Mere</h1>';
+  if(S.flash)h+='<div class="flash">'+esc(S.flash)+'</div>';
+  h+=listEditor('smid','Smidighedsøvelser')+listEditor('styrke','Styrkeøvelser');
+  h+='<h2>Køller</h2><div class="card"><div style="display:flex;gap:8px"><input name="new_club" placeholder="Tilføj kølle, fx 3-jern" value="'+esc(S.form.new_club||'')+'"><button class="btn p" data-a="addclub">+</button></div></div>';
+  h+='<h2>Backup og synk mellem telefon og tablet</h2><div class="card"><p class="mut" style="margin-top:0">Data ligger kun på denne enhed. Eksportér her, og vælg Flet på den anden enhed. Flet lægger nyt oven i uden at overskrive.</p><div class="btns"><button class="btn p" data-a="export">Eksportér fil</button><button class="btn" data-a="copy">Kopiér data</button></div><label>Flet fra fil</label><input type="file" id="imp" accept="application/json,.json"><label>Eller indsæt kopieret data her</label><textarea name="paste" rows="3">'+esc(S.form.paste||'')+'</textarea><div style="margin-top:8px"><button class="btn w" data-a="merge">Flet indsat data</button></div></div>';
+  h+='<h2>Nulstil</h2><button class="btn d w" data-a="reset">Slet alle data på denne enhed</button>';
+  return h;
+}
+function render(){
+  const v={today:viewToday,putts:viewPutts,clubs:viewClubs,stats:viewStats,more:viewMore}[S.tab]();
+  document.getElementById('app').innerHTML=v;
+  const tabs=[['today','✅','I dag'],['putts','⛳','Putts'],['clubs','🏌️','Køller'],['stats','📈','Statistik'],['more','⚙️','Mere']];
+  document.getElementById('nav').innerHTML=tabs.map(t=>'<button class="'+(S.tab===t[0]?'on':'')+'" data-a="nav" data-t="'+t[0]+'"><b>'+t[1]+'</b>'+t[2]+'</button>').join('');
+  const f=document.getElementById('imp');if(f)f.onchange=e=>{
+    const file=e.target.files[0];if(!file)return;const r=new FileReader();
+    r.onload=()=>doMerge(r.result);r.readAsText(file);};
+}
+
+/* ---------- actions ---------- */
+let wl=null;
+async function wake(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+function buzz(n){try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}}
+function finishLive(complete){
+  const s=liveStats();
+  if(s.att>0)db.putts.push({id:uid(),date:db.live.date,dist:db.live.dist,attempts:s.att,holed:s.holed,best:s.best,done:complete});
+  S.flash=complete?'Færdig! '+s.holed+' holet på '+s.att+' forsøg ('+Math.round(s.holed/s.att*100)+'%), bedste stribe '+s.best+'.':(s.att?'Session gemt.':'');
+  db.live=null;try{wl&&wl.release()}catch(e){}
+  save();render();
+}
+function doMerge(txt){
+  let o;try{o=JSON.parse(txt)}catch(e){S.flash='Kunne ikke læse data. Tjek at hele teksten er med.';render();return}
+  if(!o||typeof o!=='object'){S.flash='Ugyldige data.';render();return}
+  let a=0;
+  const mergeArr=k=>{const ids=new Set(db[k].map(x=>x.id));(o[k]||[]).forEach(x=>{if(x&&x.id&&!ids.has(x.id)){db[k].push(x);a++}});db[k].sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0)};
+  mergeArr('putts');mergeArr('shots');
+  for(const d in (o.checks||{})){db.checks[d]=db.checks[d]||{};for(const k in o.checks[d])if(o.checks[d][k]&&!db.checks[d][k]){db.checks[d][k]=true;a++}}
+  for(const d in (o.rest||{}))if(o.rest[d]&&!db.rest[d]){db.rest[d]=true;a++}
+  ['smid','styrke'].forEach(g=>{(o[g]||[]).forEach(x=>{if(x&&x.id&&!db[g].some(y=>y.id===x.id))db[g].push(x)})});
+  (o.clubs||[]).forEach(c=>{if(!db.clubs.includes(c))db.clubs.push(c)});
+  S.flash='Flettet. '+a+' nye poster lagt til.';S.form.paste='';save();render();
+}
+const A={
+  nav(el){S.tab=el.dataset.t;S.flash='';render();window.scrollTo(0,0)},
+  prev(){S.date=addDays(S.date,-1);render()},
+  next(){if(S.date<today()){S.date=addDays(S.date,1);render()}},
+  now(){S.date=today();render()},
+  tog(el){const id=el.dataset.id,d=S.date;if(id==='putt'&&autoPutt(d))return;db.checks[d]=db.checks[d]||{};db.checks[d][id]=!db.checks[d][id];save();render();buzz(10)},
+  rest(){if(db.rest[S.date])delete db.rest[S.date];else db.rest[S.date]=true;save();render()},
+  start(){db.live={date:today(),dist:S.form.dist||'2',seq:[]};S.flash='';save();wake();render()},
+  hit(){db.live.seq.push(1);buzz(20);save();if(liveStats().holed>=db.goalPutts)finishLive(true);else render()},
+  miss(){db.live.seq.push(0);buzz(8);save();render()},
+  undo(){db.live.seq.pop();save();render()},
+  stop(){finishLive(false)},
+  discard(){if(confirm('Kassér denne session?')){db.live=null;save();render()}},
+  delputt(el){if(confirm('Slet session?')){db.putts=db.putts.filter(p=>p.id!==el.dataset.id);save();render()}},
+  selclub(el){S.club=el.dataset.c;render()},
+  addshot(){
+    const n=Math.round(num(S.form.n)||0),carry=num(S.form.carry),total=num(S.form.total);
+    if(!S.club){S.flash='Vælg en kølle først.';render();return}
+    if(n<1||(carry==null&&total==null)){S.flash='Udfyld antal slag og mindst carry eller total.';render();return}
+    db.shots.push({id:uid(),date:today(),club:S.club,n,carry,total});
+    S.flash='Gemt: '+S.club+', '+n+' slag.';S.form.n=S.form.carry=S.form.total='';save();render();
+  },
+  delshot(el){if(confirm('Slet registrering?')){db.shots=db.shots.filter(p=>p.id!==el.dataset.id);save();render()}},
+  addex(el){const g=el.dataset.g,v=(S.form['new_'+g]||'').trim();if(!v)return;db[g].push({id:'u'+uid(),name:v});S.form['new_'+g]='';save();render()},
+  delex(el){if(confirm('Fjern øvelsen fra listen? Gamle afkrydsninger bevares.')){const g=el.dataset.g;db[g]=db[g].filter(x=>x.id!==el.dataset.id);save();render()}},
+  addclub(){const v=(S.form.new_club||'').trim();if(v&&!db.clubs.includes(v))db.clubs.push(v);S.form.new_club='';save();render()},
+  export(){
+    db.lastBackup=Date.now();save();
+    const b=new Blob([JSON.stringify(db)],{type:'application/json'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(b);a.download='golf-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+    S.flash='Backup-filen er gemt i Overførsler/Downloads på denne enhed.';render();
+  },
+  copy(){
+    db.lastBackup=Date.now();save();const t=JSON.stringify(db);
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{S.flash='Data kopieret. Indsæt på den anden enhed og tryk Flet.';render()}).catch(()=>{S.form.paste=t;S.flash='Kopiér teksten i feltet nedenfor manuelt.';render()});
+  },
+  merge(){doMerge(S.form.paste||'')},
+  reset(){if(confirm('Slet ALT på denne enhed? Tag backup først.')&&confirm('Er du helt sikker?')){db=defaults();save();render()}}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el&&A[el.dataset.a])A[el.dataset.a](el)});
+document.addEventListener('input',e=>{if(e.target.name)S.form[e.target.name]=e.target.value});
+document.addEventListener('change',e=>{if(e.target.name==='dist')S.form.dist=e.target.value});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(db.live)wake();if(S.date>today())S.date=today()}});
+render();
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+window.__golf={A,S,get db(){return db},set db(v){db=v},render,streakInfo,liveStats,doMerge,clubStats,items,done};
+})();
+</script>
+</body>
+</html>
