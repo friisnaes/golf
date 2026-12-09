@@ -1,13 +1,20 @@
 {
+  "id": "./index.html",
   "name": "Golf Vintertræning",
   "short_name": "Golf",
-  "description": "Daglig golftræning: puts, sving, smidighed, styrke og slaglængder",
+  "description": "Daglig træning: registrér live, hold streaks og følg din fremgang",
+  "lang": "da",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0d1712",
-  "theme_color": "#0d1712",
+  "background_color": "#0b1713",
+  "theme_color": "#0b1713",
+  "categories": ["sports", "health", "fitness"],
+  "shortcuts": [
+    {"name": "Puttesession", "short_name": "Putts", "url": "./index.html?tab=putts"},
+    {"name": "Svingtræner", "short_name": "Sving", "url": "./index.html?tab=swing"}
+  ],
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
