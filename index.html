@@ -13,7 +13,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#0b1713;--card:#16251c;--card2:#1c2f23;--line:#27402f;--txt:#e9f2ec;--mut:#8fa598;--acc:#bded85;--accd:#166534;--red:#f87171;--gold:#fbbf24;--onacc:var(--onacc);--nav:#0a120d;--inp:#0f1d15;--okb:var(--okb);--oksm:var(--oksm);--hit:#15803d;--miss:#991b1b;--hero1:#244837;--hero2:#13281f;--herob:#41634a;--herotxt:#c0d0bf;--h1:#1d4a2c;--h2:#23773f;--h3:#2fa356;--spark:#4ade80}
+:root{--bg:#0b1713;--card:#16251c;--card2:#1c2f23;--line:#27402f;--txt:#e9f2ec;--mut:#8fa598;--acc:#6fd6a0;--accd:#166534;--red:#f87171;--gold:#fbbf24;--onacc:var(--onacc);--nav:#0a120d;--inp:#0f1d15;--okb:var(--okb);--oksm:var(--oksm);--hit:#15803d;--miss:#991b1b;--hero1:#244837;--hero2:#13281f;--herob:#41634a;--herotxt:#c0d0bf;--h1:#1d4a2c;--h2:#23773f;--h3:#2fa356;--spark:#6fd6a0}
 :root[data-theme=sort]{--bg:#0d0d0d;--card:#171717;--card2:#222;--line:#2e2e2e;--txt:#f1efe9;--mut:#9b9a94;--acc:#e5584b;--accd:#4a1a16;--red:#ff8a80;--onacc:#fff;--nav:#090909;--inp:#101010;--okb:#a8382d;--oksm:#f3b9b2;--hit:#2f7d4f;--miss:#a8382d;--hero1:#2a2a2a;--hero2:#141414;--herob:#444;--herotxt:#cfcdc6;--h1:#4a1a16;--h2:#7d2a22;--h3:#b0402f;--spark:#e5584b}
 :root[data-theme=lys]{--bg:#f5f4f0;--card:#fff;--card2:#efede6;--line:#dcd8cc;--txt:#161616;--mut:#6b6a64;--acc:#166534;--accd:#dcf0e2;--red:#b42318;--gold:#a15c07;--onacc:#fff;--nav:#fff;--inp:#faf9f5;--okb:#8fcaa2;--oksm:#2f6b43;--hit:#15803d;--miss:#b42318;--hero1:#e3efe5;--hero2:#f5f4f0;--herob:#c7dccd;--herotxt:#3d4b41;--h1:#cfe6d6;--h2:#8fcaa2;--h3:#3f9a62;--spark:#166534}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -89,7 +89,7 @@ th{color:var(--mut);font-weight:600;font-size:12px}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0}
 .week button{min-height:44px;padding:4px 0;border-radius:10px;border:1px solid var(--line);background:var(--inp);color:var(--txt);font:inherit;font-size:12px}
 .week button.active{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
-.week button[aria-current="date"]{outline:2px solid var(--txt);outline-offset:1px}
+.week button[aria-current="date"]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--mut)}
 .week button:disabled{opacity:.55}
 .week button span{display:block;font-weight:750;margin-top:3px}
 .week-summary{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -496,12 +496,12 @@ function swFinish(complete,score){
 }
 const swingActions={
   swstart(){const p=planFor(today());db.swingLive={date:today(),name:p.name,theme:p.theme,fart:p.fart,note:p.note,plan:p.blocks,counts:p.blocks.map(()=>0),bi:0,phase:'swing',rest:0};S.flash='';save();wake();render()},
-  swhit(){const s=db.swingLive;if(!s||s.phase!=='swing')return;s.counts[s.bi]++;buzz(12);
+  swhit(){const s=db.swingLive;if(!s||s.phase!=='swing')return;s.counts[s.bi]=s.plan[s.bi].n;buzz(12);
     if(s.counts[s.bi]>=s.plan[s.bi].n){buzz(40);if(s.bi>=s.plan.length-1)s.phase='rate';else{s.phase='rest';s.rest=Date.now()+45000;s.buzzed=false}}
     save();render()},
   swundo(){const s=db.swingLive;if(!s)return;
-    if(s.phase==='swing'){if(s.counts[s.bi]>0)s.counts[s.bi]--}
-    else{s.phase='swing';s.counts[s.bi]=Math.max(0,s.counts[s.bi]-1)}
+    if(s.phase==='swing'){s.counts[s.bi]=0}
+    else{s.phase='swing';s.counts[s.bi]=0}
     save();render()},
   swnext(){const s=db.swingLive;if(s&&s.phase==='rest'){s.bi++;s.phase='swing';save();render()}},
   swrate(el){swFinish(true,Number(el.dataset.n)||null)},
@@ -522,8 +522,8 @@ function viewSwing(){
     h+='<h1>'+esc(s.name)+'</h1>';
     h+='<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>'+dn+' af '+tot+' sving</b><span class="mut">blok '+(s.bi+1)+' af '+s.plan.length+'</span></div><div class="bar"><i style="width:'+Math.round(dn/tot*100)+'%"></i></div></div>';
     if(s.phase==='swing'){
-      h+='<div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="box" style="width:46px;height:46px;font-size:24px;border-color:var(--acc);color:var(--acc)">'+b.k+'</div><div><b style="font-size:18px">'+th.n+(s.theme===b.k?' · dagens tema':'')+'</b><div class="mut">Fart '+s.fart+(b.k==='I'&&s.note?' · '+esc(s.note):'')+'</div></div></div><p style="margin:10px 0">'+th.cue+'</p><div class="cnt">'+s.counts[s.bi]+' <small>/ '+b.n+'</small></div></div>';
-      h+='<div class="big" style="grid-template-columns:1fr"><button class="h" data-a="swhit">SVING +1</button></div>';
+      h+='<div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="box" style="width:46px;height:46px;font-size:24px;border-color:var(--acc);color:var(--acc)">'+b.k+'</div><div><b style="font-size:18px">'+th.n+(s.theme===b.k?' · dagens tema':'')+'</b><div class="mut">Fart '+s.fart+(b.k==='I'&&s.note?' · '+esc(s.note):'')+'</div></div></div><p style="margin:10px 0">'+th.cue+'</p><div class="cnt">'+b.n+' <small>sving</small></div><p class="mut" style="text-align:center;margin:6px 0 0">Lav hele blokken, og tryk så på knappen.</p></div>';
+      h+='<div class="big" style="grid-template-columns:1fr"><button class="h" data-a="swhit" style="height:120px;font-size:22px">BLOK FÆRDIG<br>'+b.n+' sving</button></div>';
       h+='<div class="btns"><button class="btn" data-a="swundo">Fortryd</button><button class="btn p" data-a="swstop">Gem og afslut</button><button class="btn d" data-a="swdiscard">Kassér</button></div>';
     }else if(s.phase==='rest'){
       const nb=s.plan[s.bi+1],nt=TH[nb.k],left=Math.max(0,Math.ceil((s.rest-Date.now())/1000));
