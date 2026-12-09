@@ -13,9 +13,9 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#0b1713;--card:#16251c;--card2:#1c2f23;--line:#27402f;--txt:#e9f2ec;--mut:#8fa598;--acc:#6fd6a0;--accd:#166534;--red:#f87171;--gold:#fbbf24;--onacc:var(--onacc);--nav:#0a120d;--inp:#0f1d15;--okb:var(--okb);--oksm:var(--oksm);--hit:#15803d;--miss:#991b1b;--hero1:#244837;--hero2:#13281f;--herob:#41634a;--herotxt:#c0d0bf;--h1:#1d4a2c;--h2:#23773f;--h3:#2fa356;--spark:#6fd6a0}
-:root[data-theme=sort]{--bg:#0d0d0d;--card:#171717;--card2:#222;--line:#2e2e2e;--txt:#f1efe9;--mut:#9b9a94;--acc:#e5584b;--accd:#4a1a16;--red:#ff8a80;--onacc:#fff;--nav:#090909;--inp:#101010;--okb:#a8382d;--oksm:#f3b9b2;--hit:#2f7d4f;--miss:#a8382d;--hero1:#2a2a2a;--hero2:#141414;--herob:#444;--herotxt:#cfcdc6;--h1:#4a1a16;--h2:#7d2a22;--h3:#b0402f;--spark:#e5584b}
-:root[data-theme=lys]{--bg:#f5f4f0;--card:#fff;--card2:#efede6;--line:#dcd8cc;--txt:#161616;--mut:#6b6a64;--acc:#166534;--accd:#dcf0e2;--red:#b42318;--gold:#a15c07;--onacc:#fff;--nav:#fff;--inp:#faf9f5;--okb:#8fcaa2;--oksm:#2f6b43;--hit:#15803d;--miss:#b42318;--hero1:#e3efe5;--hero2:#f5f4f0;--herob:#c7dccd;--herotxt:#3d4b41;--h1:#cfe6d6;--h2:#8fcaa2;--h3:#3f9a62;--spark:#166534}
+:root{--bg:#0b1713;--card:#16251c;--card2:#1c2f23;--line:#27402f;--txt:#e9f2ec;--mut:#8fa598;--acc:#6fd6a0;--accd:#166534;--red:#f87171;--gold:#fbbf24;--onacc:var(--onacc);--nav:#0a120d;--inp:#0f1d15;--okb:var(--okb);--oksm:var(--oksm);--hit:#14532d;--miss:#991b1b;--hero1:#244837;--hero2:#13281f;--herob:#41634a;--herotxt:#c0d0bf;--h1:#1d4a2c;--h2:#23773f;--h3:#2fa356;--spark:#6fd6a0}
+:root[data-theme=sort]{--bg:#0d0d0d;--card:#171717;--card2:#222;--line:#2e2e2e;--txt:#f1efe9;--mut:#9b9a94;--acc:#e5584b;--accd:#4a1a16;--red:#ff8a80;--onacc:#fff;--nav:#090909;--inp:#101010;--okb:#a8382d;--oksm:#f3b9b2;--hit:#1f5e3a;--miss:#a8382d;--hero1:#2a2a2a;--hero2:#141414;--herob:#444;--herotxt:#cfcdc6;--h1:#4a1a16;--h2:#7d2a22;--h3:#b0402f;--spark:#e5584b}
+:root[data-theme=lys]{--bg:#f5f4f0;--card:#fff;--card2:#efede6;--line:#dcd8cc;--txt:#161616;--mut:#6b6a64;--acc:#166534;--accd:#dcf0e2;--red:#b42318;--gold:#a15c07;--onacc:#fff;--nav:#fff;--inp:#faf9f5;--okb:#8fcaa2;--oksm:#2f6b43;--hit:#14532d;--miss:#b42318;--hero1:#e3efe5;--hero2:#f5f4f0;--herob:#c7dccd;--herotxt:#3d4b41;--h1:#cfe6d6;--h2:#8fcaa2;--h3:#3f9a62;--spark:#166534}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px}
 body{padding:calc(12px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
@@ -297,7 +297,7 @@ function viewToday(){
   });
   if(hasProgram)h+='</details>';
   h+='<div style="margin-top:14px"><button class="btn w" data-a="rest">'+(rest?'Fjern hviledag':'Markér som hviledag')+'</button></div>';
-  h+='<p class="mut" style="text-align:center">Hviledage bryder ikke dine streaks.</p>';
+  h+='<p class="mut" style="text-align:center">Hviledage bryder ikke dine streaks.</p><p style="text-align:center"><button class="btn" data-a="help">Sådan bruger du appen</button></p>';
   return h;
 }
 function viewPutts(){
@@ -410,6 +410,7 @@ function listEditor(g,title){
 function viewMore(){
   let h='<h1>Mere</h1>';
   if(S.flash)h+='<div class="flash">'+esc(S.flash)+'</div>';
+  h+='<button class="btn p w" data-a="help" style="min-height:48px">Sådan bruger du appen</button>';
   h+='<h2>Din profil</h2><div class="card"><label for="pname">Dit navn</label><input id="pname" name="pname" value="'+esc(db.profile.name)+'" placeholder="Fx Thomas" autocomplete="given-name"><label>Udseende</label><div class="chips">'+Object.keys(THEMES).map(k=>'<button class="chip'+(db.profile.theme===k?' on':'')+'" data-a="theme" data-k="'+k+'">'+THEMES[k][0]+'</button>').join('')+'</div></div>';
   h+='<h2>Moduler</h2>'+modSwitches();
   h+='<h2>Del appen</h2><div class="card"><p class="mut" style="margin-top:0">Send linket til en ven. Appen virker uden login, og alles data bliver kun på deres egen telefon.</p><div class="btns"><button class="btn p" data-a="share">Del appen</button>'+(DEF?'<button class="btn" data-a="install">Installér på startskærm</button>':'')+'</div><p class="mut" style="margin:10px 0 0">Android: Chrome, menu, Installér app. iPhone: Safari, Del, Føj til hjemmeskærm.</p></div>';
@@ -429,10 +430,10 @@ function render(){
   nav.style.display='';
   const tabsAll=[['today','I dag','<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],['putts','Putts','<path d="M8 21V4l9 4-9 4"/><path d="M4 21h8"/>',MODS().putts],['swing','Sving','<path d="M4 20C4 11 10 5 20 4"/><circle cx="19" cy="5" r="1.6"/>',MODS().swing],['clubs','Køller','<path d="M3 17L17 3l4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2"/>',MODS().clubs],['stats','Statistik','<path d="M4 20V10M10 20V4M16 20v-8M2 20h20"/>'],['more','Mere','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
   const tabs=tabsAll.filter(t=>t[3]===undefined||t[3]);
-  if(!tabs.some(t=>t[0]===S.tab))S.tab='today';
-  const v={today:viewToday,putts:viewPutts,swing:viewSwing,clubs:viewClubs,stats:viewStats,more:viewMore}[S.tab]();
+  if(S.tab!=='help'&&!tabs.some(t=>t[0]===S.tab))S.tab='today';
+  const v={today:viewToday,putts:viewPutts,swing:viewSwing,clubs:viewClubs,stats:viewStats,more:viewMore,help:viewHelp}[S.tab]();
   document.getElementById('app').innerHTML=v;
-  nav.innerHTML=tabs.map(t=>'<button class="'+(S.tab===t[0]?'on':'')+'" data-a="nav" data-t="'+t[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+t[2]+'</svg>'+t[1]+'</button>').join('');
+  nav.innerHTML=tabs.map(t=>'<button class="'+((S.tab===t[0]||(S.tab==='help'&&t[0]==='more'))?'on':'')+'" data-a="nav" data-t="'+t[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+t[2]+'</svg>'+t[1]+'</button>').join('');
   const program=document.querySelector('.program');
   if(program)program.ontoggle=()=>{S.program=program.open};
   const f=document.getElementById('imp');if(f)f.onchange=e=>{
@@ -567,7 +568,15 @@ function viewOnb(){
   '<h2>Udseende</h2><div class="chips" style="margin-bottom:18px">'+Object.keys(THEMES).map(k=>'<button class="chip'+(db.profile.theme===k?' on':'')+'" data-a="theme" data-k="'+k+'">'+THEMES[k][0]+'</button>').join('')+'</div>'+
   '<button class="btn p w" style="min-height:52px;font-size:17px" data-a="onbdone">Kom i gang</button><p class="mut" style="text-align:center">Du kan ændre alt senere under Mere.</p></div>';
 }
+const HELP=[["Kom i gang", ["Åbn linket i Chrome (Android) eller Safari (iPhone). Vælg Installér app eller Føj til hjemmeskærm, så ligger appen som et ikon.", "Første gang skriver du dit navn og vælger, hvad du vil registrere. Det kan ændres senere under Mere."]], ["I dag", ["Tryk på en øvelse for at afkrydse den. Nogle øvelser har felter til antal eller sekunder lige under.", "Ringen øverst viser dagens fremgang, og ugemålet viser hvor mange dage du har trænet.", "Pilene skifter dag, så du kan rette eller registrere bagud. Hviledag pauser dine streaks uden at bryde dem."]], ["Putts", ["Vælg afstand og tryk Start session. Tryk HOLET eller FORBI efter hvert putt. Sessionen slutter, når du har holet 25.", "Du ser forsøg, hit-rate, stribe i træk og din bedste stribe. Fortryd retter det sidste tryk."]], ["Sving", ["Fanen viser dagens tema og blokke, fx R10 P10 V20 I10. Tryk Start session.", "Lav hele blokken og tryk BLOK FÆRDIG. Så kommer en pause på 45 sekunder, og telefonen vibrerer, når den er slut.", "Til sidst giver du dagens tema 1 til 5 i score. Lørdag vælger du selv tema."]], ["Køller", ["Vælg kølle, skriv antal slag og gennemsnitlig carry og total fra Toptracer, og tryk Gem. Appen viser gennemsnit, bedste carry og trend pr. kølle."]], ["Statistik", ["Totaler, varmekort for de seneste 10 uger, gennemsnit pr. uge, styrke og balance samt streaks for hver øvelse."]], ["Backup og to enheder", ["Dine data ligger kun på den enhed, du bruger. Tag backup under Mere ca. hver 14. dag: Eksportér fil eller Kopiér data.", "Til telefon og tablet: Eksportér på den ene, og vælg Flet på den anden. Flet lægger nyt oven i uden at overskrive."]], ["Del appen", ["Under Mere trykker du Del appen og sender linket. Alle får deres egen app og egne data, og der er intet login."]]];
+function viewHelp(){
+  let h='<div class="top"><button class="ib" data-a="helpback" aria-label="Tilbage">‹</button><div class="d">Sådan bruger du appen</div><span style="width:44px"></span></div>';
+  HELP.forEach((x,i)=>{h+='<details class="card"'+(i===0?' open':'')+'><summary style="cursor:pointer;font-weight:700;font-size:16px">'+esc(x[0])+'</summary>'+x[1].map(p=>'<p style="margin:10px 0 0">'+esc(p)+'</p>').join('')+'</details>'});
+  return h;
+}
 const extraActions={
+  help(){S.tab='help';render();window.scrollTo(0,0)},
+  helpback(){S.tab='more';render();window.scrollTo(0,0)},
   modtog(el){const m=el.dataset.m;db.profile.mods[m]=!db.profile.mods[m];save();render()},
   theme(el){db.profile.theme=el.dataset.k;save();render()},
   onbdone(){db.profile.name=(S.form.pname||db.profile.name||'').trim();db.profile.onboarded=true;save();render();window.scrollTo(0,0)},
