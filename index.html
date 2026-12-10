@@ -165,6 +165,7 @@ function migrate(o){
   if(!o.strLive||typeof o.strLive!=='object')o.strLive=null;
   if(!o.profile||typeof o.profile!=='object')o.profile=defaults().profile;
   o.profile.mods=Object.assign({},defaults().profile.mods,o.profile.mods||{});
+  o.putts.forEach(p=>{if(p.env!=='in'&&p.env!=='out')p.env=(p.date==='2026-12-10'?'out':'in')});
   o.v=3;return o;
 }
 let db=defaults();
@@ -432,13 +433,16 @@ function viewToday(){
   return h;
 }
 const pMode=p=>p.mode||'full';
+const pEnv=p=>p.env==='out'?'out':'in';
+const lastEnv=()=>{const l=db.putts[db.putts.length-1];return l?pEnv(l):'in'};
+const ENVL={in:'Inde',out:'Ude'};
 function viewPutts(){
   let h='';
   if(S.flash){h+='<div class="flash">'+esc(S.flash)+'</div>'}
   const goal=db.goalPutts;
   if(db.live){
     const mode=db.live.mode||'full',s=liveStats(),pc=s.att?Math.round(s.holed/s.att*100):0;
-    h+='<h1>'+(mode==='t10'?'Test: 10 forsøg':mode==='short'?'Kort puttetræning':'Puttesession')+' · '+f1(num(db.live.dist))+' m</h1>';
+    h+='<h1>'+(mode==='t10'?'Test: 10 forsøg':mode==='short'?'Kort puttetræning':'Puttesession')+' · '+ENVL[db.live.env==='out'?'out':'in'].toLowerCase()+' · '+f1(num(db.live.dist))+' m</h1>';
     if(mode==='full')h+='<div class="card"><div class="cnt">'+s.holed+' <small>/ '+goal+' holet</small></div><div class="bar" style="margin-top:10px"><i style="width:'+Math.min(100,s.holed/goal*100)+'%"></i></div></div>';
     else if(mode==='t10')h+='<div class="card"><div class="cnt">'+s.holed+' <small>holet · forsøg '+s.att+' af 10</small></div><div class="bar" style="margin-top:10px"><i style="width:'+Math.min(100,s.att/10*100)+'%"></i></div></div>';
     else h+='<div class="card"><div class="cnt">'+s.holed+' <small>holet af '+s.att+'</small></div></div>';
@@ -449,9 +453,13 @@ function viewPutts(){
     const pm=S.form.pmode||'full';
     h+='<h1>Puttetræning</h1>';
     h+='<div class="card"><label>Type</label><div class="chips">'+[['full','Fuld ('+goal+' holet)'],['t10','Test: 10 forsøg'],['short','Kort træning']].map(x=>'<button class="chip'+(pm===x[0]?' on':'')+'" data-a="pmode" data-k="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+    const pe=S.form.penv||lastEnv();
+    h+='<label style="margin-top:12px">Hvor putter du?</label><div class="chips">'+['in','out'].map(k=>'<button class="chip'+(pe===k?' on':'')+'" data-a="penv" data-k="'+k+'">'+ENVL[k]+'</button>').join('')+'</div>';
     h+='<p class="mut" style="margin:10px 0 6px">'+(pm==='full'?'Putt til du har holet '+goal+'. Appen tæller forsøg og stribe i træk.':pm==='t10'?'Ti forsøg på samme afstand. Du kan sammenligne med tidligere tests på samme afstand.':'Putt så længe du vil. Det gemmes som kort træning og er ikke en test.')+'</p><label>Afstand</label><select name="dist">'+['1','1.5','2','3','5'].map(x=>'<option value="'+x+'"'+(S.form.dist===x?' selected':'')+'>'+f1(Number(x))+' m</option>').join('')+'</select><div style="margin-top:12px"><button class="btn p w" data-a="start">Start</button></div></div>';
   }
-  const all=db.putts,fin=all.filter(p=>p.done&&pMode(p)==='full');
+  const pf=S.form.pfilter||'all';
+  h+='<div class="chips" style="margin-top:14px">'+[['all','Alle'],['in','Inde'],['out','Ude']].map(x=>'<button class="chip'+(pf===x[0]?' on':'')+'" data-a="pfilter" data-k="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+  const all=db.putts.filter(p=>pf==='all'||pEnv(p)===pf),fin=all.filter(p=>p.done&&pMode(p)==='full');
   h+='<h2>Totaler</h2><div class="g3"><div class="tile"><b>'+sum(all.map(p=>p.holed))+'</b><span>Holede puts</span></div><div class="tile"><b>'+sum(all.map(p=>p.attempts))+'</b><span>Forsøg</span></div><div class="tile"><b>'+Math.max(0,...all.map(p=>p.best||0))+'</b><span>Længste stribe</span></div></div>';
   const ds=[...new Set(fin.map(p=>p.dist))].sort((a,b)=>num(a)-num(b));
   if(ds.length){
@@ -467,7 +475,7 @@ function viewPutts(){
   }
   if(all.length){
     h+='<h2>Seneste sessioner</h2><div class="card">';
-    all.slice().reverse().slice(0,8).forEach(p=>{const m=pMode(p);h+='<div class="li"><span>'+parse(p.date).toLocaleDateString('da-DK',{day:'numeric',month:'short'})+' · '+f1(num(p.dist))+' m · '+p.holed+'/'+p.attempts+(m==='t10'?' · test 10':m==='short'?' · kort træning':'')+(p.done?'':(m==='short'?'':' (ikke fuldført)'))+' · stribe '+p.best+'</span><button class="x" data-a="delputt" data-id="'+p.id+'">×</button></div>'});
+    all.slice().reverse().slice(0,8).forEach(p=>{const m=pMode(p);h+='<div class="li"><span>'+parse(p.date).toLocaleDateString('da-DK',{day:'numeric',month:'short'})+' · '+ENVL[pEnv(p)].toLowerCase()+' · '+f1(num(p.dist))+' m · '+p.holed+'/'+p.attempts+(m==='t10'?' · test 10':m==='short'?' · kort træning':'')+(p.done?'':(m==='short'?'':' (ikke fuldført)'))+' · stribe '+p.best+'</span><span style="display:flex;gap:4px;align-items:center"><button class="chip" style="padding:5px 10px;font-size:12px" data-a="penvtog" data-id="'+p.id+'" aria-label="Skift mellem inde og ude">'+ENVL[pEnv(p)]+'</button><button class="x" data-a="delputt" data-id="'+p.id+'">×</button></span></div>'});
     h+='</div>';
   }
   return h;
@@ -601,7 +609,7 @@ async function wake(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.requ
 function buzz(n){try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}}
 function finishLive(complete){
   const s=liveStats(),mode=(db.live&&db.live.mode)||'full';
-  if(s.att>0)db.putts.push({id:uid(),date:db.live.date,dist:db.live.dist,attempts:s.att,holed:s.holed,best:s.best,done:complete&&mode!=='short',mode});
+  if(s.att>0)db.putts.push({id:uid(),date:db.live.date,dist:db.live.dist,attempts:s.att,holed:s.holed,best:s.best,done:complete&&mode!=='short',mode,env:db.live.env==='out'?'out':'in'});
   S.flash=!s.att?'':mode==='t10'&&complete?'Test færdig: '+s.holed+' af 10 holet.':mode==='short'?'Kort træning gemt: '+s.holed+' holet på '+s.att+' forsøg.':complete?'Færdig! '+s.holed+' holet på '+s.att+' forsøg ('+Math.round(s.holed/s.att*100)+'%), bedste stribe '+s.best+'.':'Session gemt.';
   db.live=null;try{wl&&wl.release()}catch(e){}
   save();render();
@@ -616,7 +624,8 @@ const okDate=x=>typeof x==='string'&&DRE.test(x);
 const SAN={
   putts(x){if(!(isStr(x.id)&&okDate(x.date)&&isInt(x.attempts,0,5000)&&isInt(x.holed,0,5000)&&x.holed<=x.attempts&&num(x.dist)!=null))bad('puts');
     if(x.mode!==undefined&&!['full','t10','short'].includes(x.mode))bad('puts');
-    const o={id:x.id,date:x.date,dist:String(x.dist).slice(0,6),attempts:x.attempts,holed:x.holed,best:isInt(x.best,0,5000)?x.best:0,done:!!x.done};if(x.mode)o.mode=x.mode;return o},
+    if(x.env!==undefined&&!['in','out'].includes(x.env))bad('puts');
+    const o={id:x.id,date:x.date,dist:String(x.dist).slice(0,6),attempts:x.attempts,holed:x.holed,best:isInt(x.best,0,5000)?x.best:0,done:!!x.done,env:x.env||'in'};if(x.mode)o.mode=x.mode;return o},
   shots(x){if(!(isStr(x.id)&&okDate(x.date)&&isStr(x.club,30)&&isInt(x.n,0,5000)&&optNm(x.carry,0,600)&&optNm(x.total,0,700)))bad('slag');
     return{id:x.id,date:x.date,club:x.club,n:x.n,carry:x.carry==null?null:x.carry,total:x.total==null?null:x.total}},
   swings(x){if(!(isStr(x.id)&&okDate(x.date)&&isStr(x.name,80)&&isInt(x.total,0,1000)&&(x.counts===undefined||Array.isArray(x.counts)&&x.counts.length<=10&&x.counts.every(n=>isInt(n,0,500)))&&(x.keys===undefined||Array.isArray(x.keys)&&x.keys.length<=10&&x.keys.every(k=>isStr(k,2)))&&(x.score==null||isInt(x.score,1,5))&&(x.theme==null||isStr(x.theme,2))))bad('sving');
@@ -769,7 +778,7 @@ function viewOnb(){
   '<h2>Udseende</h2><div class="chips" style="margin-bottom:18px">'+Object.keys(THEMES).map(k=>'<button class="chip'+(db.profile.theme===k?' on':'')+'" data-a="theme" data-k="'+k+'">'+THEMES[k][0]+'</button>').join('')+'</div>'+
   '<button class="btn p w" style="min-height:52px;font-size:17px" data-a="onbdone">Kom i gang</button><p class="mut" style="text-align:center">Du kan ændre alt senere under Mere.</p></div>';
 }
-const HELP=[["Kom i gang", ["Åbn linket i Chrome (Android) eller Safari (iPhone). Vælg Installér app eller Føj til hjemmeskærm, så ligger appen som et ikon.", "Første gang skriver du dit navn og vælger, hvad du vil registrere. Det kan ændres senere under Mere."]], ["Ugens overblik", ["Forsiden viser dit golfmål for ugen. Slår du Styrke og kondition til under Mere, kommer der to mål mere. Hvert mål tæller højst én dag pr. dato, og målene kan ændres under Mere.", "Forslaget til næste pas er frivilligt. Når ugens mål er nået, får du en kvittering og ingen krav om mere.", "Hviledag pauser dine streaks. En hviledag uden aktivitet tæller som hvile."]], ["Styrke, gang og kondition (tilvalg)", ["Dette er et tilvalg. Slå det til under Mere → Moduler → Styrke og kondition. Så dukker fanen Krop op, og ugens mål for styrke og kondition kommer på forsiden. De gamle øvelser på forsiden er uændrede.", "Under Krop starter du et helkropspas på cirka 25–35 minutter: knædominant, hoftedominant, træk, pres og kropsstabilitet. Vælg variant, eller skriv din egen. Du behøver kun markere Udført. Sæt, gentagelser, sekunder og belastning er valgfrie.", "Kun et gemt helkropspas tæller mod ugens styrkemål. Et kort styrkepas gemmes i historikken, men tæller ikke mod målet. Appen gemmer aldrig sidste uges tal for dig. Brug \"Brug sidste tal\", hvis du vil genbruge dem.", "Stop, mens der er cirka 2–3 gode gentagelser tilbage. Bagefter kan du svare Som sædvanligt eller Mere generet, samme dag og næste morgen.", "Gang, cykel og anden kondition gemmer du med minutter. Gangtid vises for sig."]], ["Putts", ["Vælg Fuld (25 holede), Test: 10 forsøg eller Kort træning, og vælg afstand. Tryk HOLET eller FORBI efter hvert putt.", "Tests på 10 forsøg sammenlignes kun med tests på samme afstand. De indgår ikke i rekorderne for 25 holede. Kort træning gemmes og tæller som golfaktivitet."]], ["Sving", ["Vælg Fuldt teknikpas (dagens blokke) eller Kort teknikpas på 10 eller 20 sving med dagens tema.", "Lav hele blokken og tryk BLOK FÆRDIG. Der er pause på 45 sekunder mellem blokkene. Vil du stoppe midt i en blok, tryk Gem og afslut og skriv, hvor mange sving du nåede. Alt med mindst ét sving tæller i golfoversigten.", "Til sidst giver du dagens tema 1 til 5 i score."]], ["Slag og range", ["Under Slag gemmer du et træningspas med type (range, simulator eller kortspil), evt. antal slag og en målopgave. Du behøver ikke længdedata.", "Til slaglængder vælger du kølle og skriver antal slag og gennemsnitlig carry og total fra Toptracer. Skriver du begge dele samme dag, tæller slagene kun én gang i totalen.", "Opvarmningen før range og runde ligger samme sted."]], ["Sæsonplan", ["Under Mere vælger du dato for første runde. Forslagene tilpasses: vinter med styrke, gang og korte teknikpas, de sidste 4–6 uger med flere slag og længere ture, og de sidste 1–2 uger med udendørs træning og evt. 9 huller. Skift datoen, når planerne ændrer sig. Din historik flytter sig ikke."]], ["Statistik", ["Totaler, varmekort for de seneste 10 uger, ugemål for de seneste 6 uger, styrke og balance samt streaks."]], ["Backup og to enheder", ["Dine data ligger kun på den enhed, du bruger. Tag backup under Mere ca. hver 14. dag: Eksportér fil eller Kopiér data.", "Til telefon og tablet: Eksportér på den ene, og vælg Flet på den anden. Flet kan køres flere gange uden dubletter, og forkerte data afvises, før noget ændres."]], ["Del appen", ["Under Mere trykker du Del appen og sender linket. Alle får deres egen app og egne data, og der er intet login."]]];
+const HELP=[["Kom i gang", ["Åbn linket i Chrome (Android) eller Safari (iPhone). Vælg Installér app eller Føj til hjemmeskærm, så ligger appen som et ikon.", "Første gang skriver du dit navn og vælger, hvad du vil registrere. Det kan ændres senere under Mere."]], ["Ugens overblik", ["Forsiden viser dit golfmål for ugen. Slår du Styrke og kondition til under Mere, kommer der to mål mere. Hvert mål tæller højst én dag pr. dato, og målene kan ændres under Mere.", "Forslaget til næste pas er frivilligt. Når ugens mål er nået, får du en kvittering og ingen krav om mere.", "Hviledag pauser dine streaks. En hviledag uden aktivitet tæller som hvile."]], ["Styrke, gang og kondition (tilvalg)", ["Dette er et tilvalg. Slå det til under Mere → Moduler → Styrke og kondition. Så dukker fanen Krop op, og ugens mål for styrke og kondition kommer på forsiden. De gamle øvelser på forsiden er uændrede.", "Under Krop starter du et helkropspas på cirka 25–35 minutter: knædominant, hoftedominant, træk, pres og kropsstabilitet. Vælg variant, eller skriv din egen. Du behøver kun markere Udført. Sæt, gentagelser, sekunder og belastning er valgfrie.", "Kun et gemt helkropspas tæller mod ugens styrkemål. Et kort styrkepas gemmes i historikken, men tæller ikke mod målet. Appen gemmer aldrig sidste uges tal for dig. Brug \"Brug sidste tal\", hvis du vil genbruge dem.", "Stop, mens der er cirka 2–3 gode gentagelser tilbage. Bagefter kan du svare Som sædvanligt eller Mere generet, samme dag og næste morgen.", "Gang, cykel og anden kondition gemmer du med minutter. Gangtid vises for sig."]], ["Putts", ["Vælg Fuld (25 holede), Test: 10 forsøg eller Kort træning, vælg afstand, og vælg om du putter inde eller ude. Tryk HOLET eller FORBI efter hvert putt.", "Tests på 10 forsøg sammenlignes kun med tests på samme afstand. De indgår ikke i rekorderne for 25 holede. Kort træning gemmes og tæller som golfaktivitet.", "Under statistikken kan du filtrere på Alle, Inde og Ude. Skift en gammel session mellem inde og ude med knappen ved sessionen."]], ["Sving", ["Vælg Fuldt teknikpas (dagens blokke) eller Kort teknikpas på 10 eller 20 sving med dagens tema.", "Lav hele blokken og tryk BLOK FÆRDIG. Der er pause på 45 sekunder mellem blokkene. Vil du stoppe midt i en blok, tryk Gem og afslut og skriv, hvor mange sving du nåede. Alt med mindst ét sving tæller i golfoversigten.", "Til sidst giver du dagens tema 1 til 5 i score."]], ["Slag og range", ["Under Slag gemmer du et træningspas med type (range, simulator eller kortspil), evt. antal slag og en målopgave. Du behøver ikke længdedata.", "Til slaglængder vælger du kølle og skriver antal slag og gennemsnitlig carry og total fra Toptracer. Skriver du begge dele samme dag, tæller slagene kun én gang i totalen.", "Opvarmningen før range og runde ligger samme sted."]], ["Sæsonplan", ["Under Mere vælger du dato for første runde. Forslagene tilpasses: vinter med styrke, gang og korte teknikpas, de sidste 4–6 uger med flere slag og længere ture, og de sidste 1–2 uger med udendørs træning og evt. 9 huller. Skift datoen, når planerne ændrer sig. Din historik flytter sig ikke."]], ["Statistik", ["Totaler, varmekort for de seneste 10 uger, ugemål for de seneste 6 uger, styrke og balance samt streaks."]], ["Backup og to enheder", ["Dine data ligger kun på den enhed, du bruger. Tag backup under Mere ca. hver 14. dag: Eksportér fil eller Kopiér data.", "Til telefon og tablet: Eksportér på den ene, og vælg Flet på den anden. Flet kan køres flere gange uden dubletter, og forkerte data afvises, før noget ændres."]], ["Del appen", ["Under Mere trykker du Del appen og sender linket. Alle får deres egen app og egne data, og der er intet login."]]];
 function viewHelp(){
   let h='<div class="top"><button class="ib" data-a="helpback" aria-label="Tilbage">‹</button><div class="d">Sådan bruger du appen</div><span style="width:44px"></span></div>';
   HELP.forEach((x,i)=>{h+='<details class="card"'+(i===0?' open':'')+'><summary style="cursor:pointer;font-weight:700;font-size:16px">'+esc(x[0])+'</summary>'+x[1].map(p=>'<p style="margin:10px 0 0">'+esc(p)+'</p>').join('')+'</details>'});
@@ -803,6 +812,9 @@ const extraActions={
     db.cardio.push({id:uid(),date:today(),kind:S.form.ckind||'walk',min:m});S.form.cmin='';S.flash='Gemt: '+m+' minutter.';save();render()},
   delcard(el){if(confirm('Slet registrering?')){db.cardio=db.cardio.filter(p=>p.id!==el.dataset.id);save();render()}},
   pmode(el){S.form.pmode=el.dataset.k;render()},
+  penv(el){S.form.penv=el.dataset.k==='out'?'out':'in';render()},
+  pfilter(el){S.form.pfilter=el.dataset.k;render()},
+  penvtog(el){const p=db.putts.find(x=>x.id===el.dataset.id);if(p){p.env=pEnv(p)==='out'?'in':'out';save();render()}},
   ptype(el){S.form.ptype=el.dataset.k;render()},
   pgoalset(el){S.form.pgoal=PGOALS[Number(el.dataset.i)]||'';render()},
   addpractice(){const sh=num(S.form.pshots),n=sh!=null&&sh>0?Math.round(sh):null;
@@ -838,7 +850,7 @@ const A={
     else{db.checks[d][id]=true}
     save();render();buzz(10)},
   rest(){if(db.rest[S.date])delete db.rest[S.date];else db.rest[S.date]=true;save();render()},
-  start(){db.live={date:today(),dist:S.form.dist||'2',seq:[],mode:S.form.pmode||'full'};S.flash='';save();wake();render()},
+  start(){db.live={date:today(),dist:S.form.dist||'2',seq:[],mode:S.form.pmode||'full',env:S.form.penv||lastEnv()};S.flash='';save();wake();render()},
   hit(){db.live.seq.push(1);buzz(20);save();const m=db.live.mode||'full';if(m==='full'&&liveStats().holed>=db.goalPutts)finishLive(true);else if(m==='t10'&&db.live.seq.length>=10)finishLive(true);else render()},
   miss(){db.live.seq.push(0);buzz(8);save();if((db.live.mode||'full')==='t10'&&db.live.seq.length>=10)finishLive(true);else render()},
   undo(){db.live.seq.pop();save();render()},
@@ -900,7 +912,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 render();
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
-window.__golf={weekCounts,golfDay,strengthDay,autoSwing,phase,phaseHTML,rec,recHTML,reactCard,strEditor,viewKrop,viewPutts,viewSwing,viewToday,validateImport,planFor,A,S,get db(){return db},set db(v){db=v},render,streakInfo,liveStats,doMerge,clubStats,items,done};
+window.__golf={pEnv,weekCounts,golfDay,strengthDay,autoSwing,phase,phaseHTML,rec,recHTML,reactCard,strEditor,viewKrop,viewPutts,viewSwing,viewToday,validateImport,planFor,A,S,get db(){return db},set db(v){db=v},render,streakInfo,liveStats,doMerge,clubStats,items,done};
 })();
 </script>
 </body>
