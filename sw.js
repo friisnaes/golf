@@ -1,4 +1,4 @@
-const V='golf-v1-11';
+const V='golf-v1-12';
 const MP='golf-mp-v1';
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./analyse.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});

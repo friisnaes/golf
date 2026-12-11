@@ -41,12 +41,13 @@ const GA_TOL_DEFAULT={
   pKnee:{min:0,max:12,label:'Knæ stille under slaget',unit:'mm'},
   pEyes:{min:-3,max:3,label:'Øjne over bolden',unit:'cm'},
   pRock:{min:0,max:6,label:'Skuldrenes vippen',unit:'°'},
-  pWrist:{min:0,max:6,label:'Forreste håndled: brud',unit:'°'}
+  pWrist:{min:0,max:6,label:'Forreste håndled: brud',unit:'°'},
+  pStart:{min:-1.5,max:1.5,label:'Startlinje i forhold til hul (− venstre, + højre)',unit:'°'}
 };
 const GA_WEIGHTS={
  dtl:{tempo:15,earlyExt:20,backDelta:15,headHeight:10,headSide:8,planeP6:10,shoulderPlane:8,rearElbow:7,rearKnee:7},
  fo:{tempo:15,ballPos:15,sway:12,slide:12,headBehind:10,headSide:8,shoulderTilt:8,leadArm:8,stance:5,shaftLean:7},
- pdtl:{pTempo:25,pHead:20,pHip:15,pKnee:10,pEyes:20,pRock:10},
+ pdtl:{pTempo:25,pHead:20,pHip:15,pKnee:10,pEyes:20,pRock:10,pStart:25},
  pfo:{pTempo:25,pLen:15,pHead:15,pHip:10,pKnee:5,pWrist:15,ballPos:10,shaftLean:5}
 };
 /* ---------- små hjælpere ---------- */
@@ -402,6 +403,8 @@ function gaMeasure(S,ph,opt,tol,R,sd){
       const rock=q=>{const a=gaPt(S,GA_IDX['sh'+sd.lead],q),b=gaPt(S,GA_IDX['sh'+sd.trail],q);return gaDeg(Math.atan2(a.y-b.y,Math.abs(a.x-b.x)||1))};
       const r0=gaAvg(S,rock,i1,2);let mx=0;for(let i=ph.P1;i<=ph.P10;i++){const r=rock(i);if(isFinite(r))mx=Math.max(mx,Math.abs(r-r0))}
       add('pRock',mx,{approx:true,explain:'Største ændring af skuldrenes hældning under slaget.'});
+      if(opt.roll&&typeof opt.roll.dev==='number'&&isFinite(opt.roll.dev))add('pStart',opt.roll.dev,{approx:true,explain:'Boldens retning de første ca. 50 cm i forhold til linjen til hullet. Mulig fejlmargin ca. ±1–2° ved god opsætning, større hvis kameraet ikke står på linjen mellem bold og hul.'});
+      else na('pStart',opt.rollNote||'Tryk på hullet før analysen for at måle boldens startlinje.');
       na('pPath','Putterbanen følges ikke i denne version. Brug en gate-øvelse til at se banen.','Putterbane');
     }else{
       const wr=q=>gaAngle(gaPt(S,GA_IDX['el'+sd.lead],q),gaPt(S,GA_IDX['wr'+sd.lead],q),gaPt(S,GA_IDX['idx'+sd.lead],q));
@@ -469,6 +472,7 @@ const GA_ADV={
  pKnee:m=>'Knæene flytter sig ca. '+m.value.toFixed(0)+' mm. Hold dem stille.',
  pEyes:m=>'Øjnene er ca. '+Math.abs(m.value).toFixed(0)+' cm '+(m.value>0?'uden for':'inden for')+' bolden. Få dem lodret over bolden.',
  pRock:m=>'Skuldrene vipper ca. '+m.value.toFixed(0)+'°. Rock skuldrene mere ens frem og tilbage.',
+ pStart:m=>'Bolden startede ca. '+Math.abs(m.value).toFixed(1)+'° til '+(m.value>0?'højre':'venstre')+' for hullet. Tjek sigtet, og hvor bladet peger ved impact.',
  pWrist:m=>'Forreste håndled bryder ca. '+m.value.toFixed(0)+'°. Hold håndleddet stabilt gennem slaget.'
 };
 function gaAdvice(R,tol,putt){
@@ -483,7 +487,7 @@ if(typeof module!=='undefined'&&module.exports&&0)module.exports={GA_IDX,GA_TOL_
 const MP_VER='1.3.0';
 const MP_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+MP_VER+'/';
 const MODEL_URL=m=>'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_'+(m==='heavy'?'heavy':'full')+'/float16/1/pose_landmarker_'+(m==='heavy'?'heavy':'full')+'.task';
-const GA_DEF={handed:'R',model:'full',height:178,keepVideo:false,slowmo:1,club:'7i',view:'dtl',tol:{},clubLen:{},debug:false,guideSeen:false,markClub:false};
+const GA_DEF={handed:'R',model:'full',height:178,keepVideo:false,slowmo:1,club:'7i',view:'dtl',tol:{},clubLen:{},debug:false,guideSeen:false,markClub:false,camElev:18};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fin=v=>typeof v==='number'&&isFinite(v);
 const PH_NAMES={P1:'P1 adresse',P2:'P2',P4:'P4 top',P6:'P6',P7:'P7 impact',P10:'P10 finish'};
@@ -613,6 +617,7 @@ function optsFor(c){
   const tol={};for(const k in cf.tol){const t=cf.tol[k];if(t&&fin(t.min)&&fin(t.max))tol[k]={min:t.min,max:t.max}}
   const o={handed:cf.handed,view:c.view,club,club_:club,heightCm:cf.height,slowmo:c.slowmo||1,H:c.H,W:c.W,ball:c.ball&&{x:c.ball.x,y:c.ball.y,dPx:c.ball.dPx},tol,clubLenCm:cf.clubLen[club]||GA_CLUBLEN[club]};
   if(c.clubLine){o.clubLine=true;o.clubPts=c.clubLine}
+  if(c.optRoll)o.roll=c.optRoll;if(c.rollNote)o.rollNote=c.rollNote;
   return o;
 }
 function runCore(c){
@@ -630,6 +635,119 @@ async function keyframes(c){
     out.push({k,t:c.frames[i].t,img:cv.toDataURL('image/jpeg',0.6)});
   }
   return out;
+}
+/* ---------- puttelinje: følg bolden efter impact ---------- */
+function lumaAt(d,w,x,y){const i=(y*w+x)*4;return 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]}
+function findBlob(img,w,h,cx,cy,rad,thr,A0,px,py){
+  const x0=Math.max(0,Math.round(cx-rad)),y0=Math.max(0,Math.round(cy-rad)),x1=Math.min(w-1,Math.round(cx+rad)),y1=Math.min(h-1,Math.round(cy+rad));
+  const ww=x1-x0+1,hh=y1-y0+1;if(ww<3||hh<3)return null;
+  const seen=new Uint8Array(ww*hh);let best=null;
+  for(let yy=0;yy<hh;yy++)for(let xx=0;xx<ww;xx++){
+    const k=yy*ww+xx;if(seen[k]||lumaAt(img,w,x0+xx,y0+yy)<thr)continue;
+    const q=[k];seen[k]=1;let a=0,sx=0,sy=0,mnx=ww,mxx=0,mny=hh,mxy=0;
+    while(q.length){const p=q.pop(),qx=p%ww,qy=(p/ww)|0;a++;sx+=qx;sy+=qy;if(qx<mnx)mnx=qx;if(qx>mxx)mxx=qx;if(qy<mny)mny=qy;if(qy>mxy)mxy=qy;
+      if(a>A0*8)break;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=qx+dx,ny=qy+dy;if(nx<0||ny<0||nx>=ww||ny>=hh)continue;const kk=ny*ww+nx;if(!seen[kk]&&lumaAt(img,w,x0+nx,y0+ny)>=thr){seen[kk]=1;q.push(kk)}}}
+    if(a<A0*0.25||a>A0*6)continue;
+    const bw=mxx-mnx+1,bh=mxy-mny+1;if(Math.max(bw,bh)/Math.max(1,Math.min(bw,bh))>3.2)continue;
+    const mx=x0+sx/a,my=y0+sy/a,dist=Math.hypot(mx-px,my-py);
+    if(!best||dist<best.dist)best={x:mx,y:my,dist};
+  }
+  return best;
+}
+async function trackRoll(c,onProg){
+  const v=c.v,W=c.W,H=c.H,sc=Math.min(1,960/W),cw=Math.round(W*sc),ch=Math.round(H*sc);
+  const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const x=cv.getContext('2d',{willReadFrequently:true});
+  const ph=c.ana.R.phases,tImp=c.frames[ph.P7].t,fps=c.fps,slow=c.slowmo||1;
+  const d0=(c.ball.dPx||0)*sc;
+  if(!(d0>=3))return{err:'Bolden var for lille i billedet til at følge. Kom tættere på, eller zoom ind.'};
+  const bx=c.ball.x*sc,by=c.ball.y*sc,tx=c.target.x*sc,ty=c.target.y*sc;
+  if(!(ty<by-4))return{err:'Hullet skal ligge længere væk end bolden, højere oppe i billedet. Er kameraet bag bolden?'};
+  await seek(v,c.frames[ph.P1].t);x.drawImage(v,0,0,cw,ch);
+  const ref=x.getImageData(0,0,cw,ch);
+  let c0=0,n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){c0+=lumaAt(ref.data,cw,Math.round(bx)+i,Math.round(by)+j);n++}c0/=n;
+  const ring=[];for(let k=0;k<8;k++){const a=k*Math.PI/4,rx=Math.round(bx+Math.cos(a)*d0*2.2),ry=Math.round(by+Math.sin(a)*d0*2.2);if(rx>=0&&ry>=0&&rx<cw&&ry<ch)ring.push(lumaAt(ref.data,cw,rx,ry))}
+  ring.sort((a,b)=>a-b);const b0=ring.length?ring[ring.length>>1]:0;
+  if(c0-b0<25)return{err:'Bolden skiller sig ikke nok fra underlaget til at kunne følges. Brug en lys bold og bedre lys.'};
+  const thr=(c0+b0)/2,A0=Math.PI*(d0/2)*(d0/2);
+  const tStart=Math.max(0,tImp-0.15),tEnd=Math.min(v.duration-0.01,tImp+1.0);
+  let stride=1;while((tEnd-tStart)*fps/stride>110)stride++;
+  const dt=stride/fps,pts=[];let moving=false,lost=0,px=bx,py=by,vx=0,vy=0;
+  for(let t=tStart;t<=tEnd;t+=dt){
+    if(c.cancel)throw new Error('Afbrudt');
+    await seek(v,t);x.drawImage(v,0,0,cw,ch);
+    const img=x.getImageData(0,0,cw,ch).data;
+    const rad=moving?Math.max(2.5*d0,Math.hypot(vx,vy)*1.6+1.5*d0):6*d0;
+    const b=findBlob(img,cw,ch,px,py,rad,thr,A0,px,py);
+    if(!b){if(moving&&++lost>=2)break;continue}
+    lost=0;
+    if(!moving){if(Math.hypot(b.x-bx,b.y-by)>0.8*d0&&b.y<by){moving=true;pts.push({t,x:bx,y:by});pts.push({t,x:b.x,y:b.y});vx=b.x-bx;vy=b.y-by;px=b.x+vx;py=b.y+vy}else{px=bx;py=by}}
+    else{vx=b.x-pts[pts.length-1].x;vy=b.y-pts[pts.length-1].y;pts.push({t,x:b.x,y:b.y});px=b.x+vx;py=b.y+vy;if(Math.hypot(b.x-bx,b.y-by)>30*d0)break}
+    onProg&&onProg(0.5,'Følger bolden…');
+  }
+  if(!moving)return{err:'Jeg kunne ikke se bolden bevæge sig efter slaget. Tjek, at hele første halve meter er i billedet.'};
+  const use=pts.filter(p=>Math.hypot(p.x-bx,p.y-by)<=14*d0);
+  const fitPts=use.length>=4?use:pts;
+  if(fitPts.length<4)return{err:'Jeg fik kun fat i '+fitPts.length+' billeder af bolden. Brug 60 fps eller mere (helst slowmotion).'};
+  const mx=fitPts.reduce((s,p)=>s+p.x,0)/fitPts.length,my=fitPts.reduce((s,p)=>s+p.y,0)/fitPts.length;
+  let sxx=0,syy=0,sxy=0;fitPts.forEach(p=>{sxx+=(p.x-mx)**2;syy+=(p.y-my)**2;sxy+=(p.x-mx)*(p.y-my)});
+  const ang=0.5*Math.atan2(2*sxy,sxx-syy);let dx=Math.cos(ang),dy=Math.sin(ang);if(dy>0){dx=-dx;dy=-dy}
+  if(Math.abs(dy)<0.3)return{err:'Bolden bevæger sig mest sidelæns i billedet. Står kameraet bag bolden og hullet?'};
+  const sp=Math.sin(Math.max(5,Math.min(60,cfg().camElev||18))*Math.PI/180);
+  const corr=a=>Math.atan(Math.tan(a)*sp);
+  const ab=Math.atan2(dx,-dy),ah=Math.atan2(tx-bx,-(ty-by));
+  const dev=(corr(ab)-corr(ah))*180/Math.PI;
+  const first=fitPts[0],last=fitPts[fitPts.length-1],s=4.27/d0;
+  const dist=Math.hypot((last.x-first.x)*s,(last.y-first.y)*s/sp)/100,tm=(last.t-first.t)/slow;
+  const kmh=tm>0?dist/tm*3.6:null;
+  return{dev,side:dev>0?'højre':'venstre',kmh:kmh&&isFinite(kmh)?kmh:null,n:fitPts.length,pts:pts.map(p=>({x:p.x/sc,y:p.y/sc})),target:{x:c.target.x,y:c.target.y}};
+}
+/* ---------- tracker-data (tilvalg) ---------- */
+const TR_SWING=[['carry','Carry','m'],['total','Total','m'],['ballSpeed','Boldfart','km/t'],['clubSpeed','Køllehastighed','km/t'],['attack','Attack angle','°'],['path','Club path','°'],['face','Face angle','°'],['side','Sidelæns afvigelse','m']];
+const TR_PUTT=[['startDir','Startretning','°'],['ballSpeed','Boldfart','km/t']];
+const TR_KEYS=['carry','total','ballSpeed','clubSpeed','attack','path','face','side','startDir'];
+function trackerCard(it){
+  if(!host||!host.tracker||!host.tracker())return '';
+  const put=it.club==='Putter',F=put?TR_PUTT:TR_SWING,T=it.tracker||{};
+  let h='<h2>Trackerdata (valgfrit)</h2><div class="card"><div class="tiny" style="margin-bottom:6px">Skriv tal fra Toptracer eller Trackman for de samme slag. Brug samme fortegn som din tracker. Felter kan stå tomme.</div>';
+  F.forEach(f=>{h+='<div class="m" style="align-items:center;padding:4px 2px"><span>'+f[1]+' <span class="tiny">('+f[2]+')</span></span><input class="num" type="text" inputmode="decimal" enterkeyhint="done" data-ga-tr="'+f[0]+'" value="'+(fin(T[f[0]])?T[f[0]]:'')+'" aria-label="'+f[1]+'"></div>'});
+  h+='<div class="tiny" id="ga-trd" style="margin-top:6px;min-height:34px">'+trDerived(it)+'</div></div>';
+  return h;
+}
+function trDerived(it){
+  const T=it.tracker||{};let s=[];
+  if(fin(T.face)&&fin(T.path))s.push('Face-to-path: '+f1(T.face-T.path)+'°');
+  if(it.club==='Putter'&&fin(T.startDir)&&it.roll&&fin(it.roll.dev))s.push('Video: '+f1(it.roll.dev)+'° · tracker: '+f1(T.startDir)+'° · forskel '+f1(it.roll.dev-T.startDir)+'°');
+  return s.join(' · ');
+}
+function pearson(a,b){
+  const n=a.length;if(n<6)return null;const ma=a.reduce((s,x)=>s+x,0)/n,mb=b.reduce((s,x)=>s+x,0)/n;let sa=0,sb=0,sab=0;
+  for(let i=0;i<n;i++){sa+=(a[i]-ma)**2;sb+=(b[i]-mb)**2;sab+=(a[i]-ma)*(b[i]-mb)}
+  return sa&&sb?sab/Math.sqrt(sa*sb):null;
+}
+function corrHTML(items){
+  if(!host||!host.tracker||!host.tracker())return '';
+  const cf=cfg(),ss=items.filter(x=>x.club===cf.club&&x.tracker&&Object.keys(x.tracker).length);
+  if(ss.length<6)return ss.length?'<div class="tiny" style="margin:8px 2px">Trackerdata: '+ss.length+' analyser. Fra 6 kan appen vise, hvad i kroppen der hænger sammen med bolden.</div>':'';
+  const Y=[['path','club path'],['attack','attack angle'],['side','sidelæns afvigelse'],['carry','carry'],['f2p','face-to-path']];
+  const yv=(x,k)=>k==='f2p'?(fin(x.tracker.face)&&fin(x.tracker.path)?x.tracker.face-x.tracker.path:null):x.tracker[k];
+  const ids=[...new Set(ss.flatMap(x=>x.R.metrics.map(m=>m.id)))],out=[];
+  ids.forEach(id=>Y.forEach(([k,l])=>{
+    const a=[],b=[];let lab='';ss.forEach(x=>{const m=x.R.metrics.find(q=>q.id===id),y=yv(x,k);if(m&&fin(m.value)&&fin(y)){a.push(m.value);b.push(y);lab=m.label}});
+    const r=pearson(a,b);if(r!=null&&Math.abs(r)>=0.5)out.push({lab,l,r,n:a.length});
+  }));
+  out.sort((p,q)=>Math.abs(q.r)-Math.abs(p.r));
+  if(!out.length)return '<div class="tiny" style="margin:8px 2px">Ingen tydelig sammenhæng mellem krop og trackertal endnu ('+ss.length+' analyser).</div>';
+  return '<h2>Krop og bold hænger sammen</h2><div class="card">'+out.slice(0,3).map(o=>'<div class="m"><span>'+esc(o.lab)+' ↔ '+o.l+'<br><span class="tiny">'+o.n+' analyser</span></span><b>r = '+o.r.toFixed(2).replace('.',',')+'</b></div>').join('')+'<div class="tiny" style="margin-top:6px">Få analyser giver tilfældige udsving, og en sammenhæng er ikke det samme som en årsag.</div></div>';
+}
+function rollDash(items){
+  const cf=cfg();if(cf.club!=='Putter'||cf.view!=='dtl')return '';
+  const ss=items.filter(x=>x.club==='Putter'&&x.view==='dtl'&&x.roll&&fin(x.roll.dev)).slice(-20);
+  if(!ss.length)return '';
+  const d=ss.map(x=>x.roll.dev),m=d.reduce((a,b)=>a+b,0)/d.length,sd=Math.sqrt(d.reduce((a,b)=>a+(b-m)**2,0)/d.length);
+  const w=300,hh=50,mx=Math.max(4,...d.map(Math.abs));
+  const dots=d.map((v,i)=>'<circle cx="'+(150+v/mx*140).toFixed(1)+'" cy="'+(hh/2+((i%5)-2)*7)+'" r="4" fill="var(--acc)" opacity=".8"/>').join('');
+  return '<h2>Startlinje (putts)</h2><div class="card"><div class="tiny" style="color:var(--txt)">Gennemsnit <b>'+(m>0?'+':'')+f1(m)+'°</b> '+(Math.abs(m)<0.3?'(ingen tydelig tendens)':m>0?'(mod højre)':'(mod venstre)')+' · spredning ±'+f1(sd)+'° · '+ss.length+' puts</div><svg viewBox="0 0 '+w+' '+hh+'" style="width:100%;height:50px;margin-top:6px"><line x1="150" y1="0" x2="150" y2="'+hh+'" stroke="var(--line)" stroke-width="2"/>'+dots+'</svg><div class="tiny">Venstre ← hul → højre. Mulig fejlmargin ca. ±1–2°, mere hvis kameraet ikke står på linjen mellem bold og hul.</div></div>';
 }
 /* ---------- overlay ---------- */
 const SKEL=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32],[0,7],[0,8]];
@@ -673,6 +791,11 @@ function drawOverlay(x,sc,c,i,fl){
     const a=R.phases.P1,b=Math.min(i,R.phases.P10);
     for(let k=a+1;k<=b;k++){const x0=ph.hx[k-1],y0=ph.hy[k-1],x1=ph.hx[k],y1=ph.hy[k];if(!fin(x0+x1+y0+y1))continue;
       const u=Math.min(1,(ph.v[k]||0)/(ph.vmax||1));x.strokeStyle='hsl('+Math.round(220-220*u)+',90%,55%)';x.lineWidth=3.5;x.beginPath();x.moveTo(x0*sc,y0*sc);x.lineTo(x1*sc,y1*sc);x.stroke()}
+  }
+  if(fl.roll&&c.roll&&c.roll.pts){
+    const t=c.roll.target;if(t&&c.ball){x.strokeStyle='#ffd166';x.setLineDash([6,5]);x.lineWidth=2;x.beginPath();x.moveTo(c.ball.x*sc,c.ball.y*sc);x.lineTo(t.x*sc,t.y*sc);x.stroke();x.setLineDash([]);x.fillStyle='#ffd166';x.beginPath();x.arc(t.x*sc,t.y*sc,6,0,6.3);x.fill()}
+    x.strokeStyle='#4cc9f0';x.lineWidth=3;x.beginPath();c.roll.pts.forEach((p,k)=>{k?x.lineTo(p.x*sc,p.y*sc):x.moveTo(p.x*sc,p.y*sc)});x.stroke();
+    x.fillStyle='#fff';c.roll.pts.forEach(p=>{x.beginPath();x.arc(p.x*sc,p.y*sc,2.5,0,6.3);x.fill()});
   }
   if(c.ball){x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.arc(c.ball.x*sc,c.ball.y*sc,Math.max(4,(c.ball.dPx||8)*sc/1.5),0,6.3);x.stroke()}
 }
@@ -724,6 +847,7 @@ function dashHTML(items){
     const tempos=ss.map(x=>{const m=x.R.metrics.find(q=>q.id==='tempo'||q.id==='pTempo');return m&&fin(m.value)?m.value:null}).filter(fin);
     h+='<div class="card"><div class="row2"><div><div class="score">'+(last.R.score&&fin(last.R.score.value)?last.R.score.value:'–')+'</div><div class="tiny">sidste score</div></div><div class="tiny" style="line-height:1.7">Bedste: <b>'+f1(best,0)+'</b><br>Gennemsnit: <b>'+f1(avg,0)+'</b><br>Analyser: <b>'+ss.length+'</b>'+(tempos.length?'<br>Tempo gns.: <b>'+f1(tempos.reduce((a,b)=>a+b,0)/tempos.length)+':1</b>':'')+'</div></div>'+spark(sc)+'</div>';
   }else h+='<div class="card tiny">Ingen analyser for denne kølle og vinkel endnu.</div>';
+  h+=rollDash(items)+corrHTML(items);
   if(all.length){
     h+='<h2>Historik</h2><div class="card">'+all.slice(0,30).map(x=>'<div class="m" style="align-items:center"><span><b>'+esc(x.club)+'</b> · '+(x.view==='dtl'?'bagfra':'forfra')+'<br><span class="tiny">'+dstr(x.ts)+'</span></span><span style="display:flex;gap:6px;align-items:center"><b>'+(x.R.score&&fin(x.R.score.value)?x.R.score.value:'–')+'</b><button class="chip" data-ga="open" data-id="'+x.id+'">Åbn</button><button class="chip'+(st.cmp&&st.cmp.includes(x.id)?' on':'')+'" data-ga="cmp" data-id="'+x.id+'">Sammenlign</button><button class="chip" data-ga="del" data-id="'+x.id+'" aria-label="Slet">×</button></span></div>').join('')+'</div>';
     if(st.cmp&&st.cmp.length===2)h+='<button class="big" data-ga="docmp">Sammenlign de to valgte</button>';
@@ -759,10 +883,13 @@ function resultHTML(it,live){
   (R.checks||[]).forEach(k=>{h+='<div class="card err tiny" style="color:var(--txt)">'+esc(k.text)+'</div>'});
   if(R.slowmoSuspect)h+='<div class="card err tiny" style="color:var(--txt)">Nedsvinget ser meget langsomt ud. Er videoen optaget i slowmotion? Vælg i så fald Slowmotion på startsiden og analysér igen.</div>';
   h+='<h2>Dagens råd</h2><div class="card"><b>'+esc(R.advice.main)+'</b>'+(R.advice.more&&R.advice.more.length?'<div class="tiny" style="margin-top:8px;color:var(--txt)">'+R.advice.more.map(a=>'• '+esc(a)).join('<br>')+'</div>':'')+'</div>';
-  h+='<h2>Målinger</h2><div class="card">'+metricsHTML(R)+'</div>';
+  if(it.roll&&fin(it.roll.dev))h+='<div class="card"><b>Startlinje: ca. '+f1(Math.abs(it.roll.dev))+'° til '+it.roll.side+' for hullet</b>'+(fin(it.roll.kmh)?'<div class="tiny" style="margin-top:4px">Boldfart ca. '+f1(it.roll.kmh)+' km/t (skøn). Fulgte bolden i '+it.roll.n+' billeder.</div>':'')+'<div class="tiny" style="margin-top:4px">Mulig fejlmargin ca. ±1–2° ved god opsætning, større hvis kameraet ikke står på linjen mellem bold og hul eller kameravinklen i Indstillinger er forkert. Brug tallet til at sammenligne dig selv fra gang til gang.</div></div>';
+  else if(it.rollErr)h+='<div class="card err tiny" style="color:var(--txt)">Startlinjen kunne ikke måles: '+esc(it.rollErr)+'</div>';
+  h+='<h2>Målinger</h2><div class="card">'+metricsHTML(R)+'</div>'+(live===true?trackerCard(it):'');
   const rub=(R.score&&R.score.rubric)||[];
   h+='<details class="card"><summary>Sådan er scoren regnet</summary><div class="tiny" style="color:var(--txt)">Hver måling har en vægt. Er målingen inden for målet, får den fulde point, ellers falder pointene med afstanden til målet. Målinger, der ikke kan måles, tæller ikke med.</div><table><tr><th>Måling</th><th>Vægt</th><th>Point</th></tr>'+rub.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+r.weight+'</td><td>'+(r.points==null?'–':f1(r.points))+'</td></tr>').join('')+'</table></details>';
-  h+='<details class="card"><summary>Sådan har jeg målt</summary><div class="tiny" style="color:var(--txt);line-height:1.6">'+(R.how||[]).map(x=>'• '+esc(x)).join('<br>')+'<br>• Faser: '+Object.keys(R.phases||{}).map(k=>k+' = billede '+R.phases[k]).join(', ')+(R.notes&&R.notes.length?'<br>'+R.notes.map(n=>'• '+esc(n)).join('<br>'):'')+'<br>• Målinger markeret "ca." er skøn ud fra en 2D-video og kan afvige med flere cm eller grader.</div></details>';
+  h+='<details class="card"><summary>Sådan har jeg målt</summary><div class="tiny" style="color:var(--txt);line-height:1.6">'+(R.how||[]).map(x=>'• '+esc(x)).join('<br>')+'<br>• Faser: '+Object.keys(R.phases||{}).map(k=>k+' = billede '+R.phases[k]).join(', ')+(R.notes&&R.notes.length?'<br>'+R.notes.map(n=>'• '+esc(n)).join('<br>'):'')+'<br>• Målinger markeret "ca." er skøn ud fra en 2D-video.</div></details>';
+  h+='<details class="card"><summary>Mulig fejlmargin</summary><div class="tiny" style="color:var(--txt);line-height:1.6">Typiske tal, ikke målt på din telefon: vinkler ca. ±3–5°, afstande ca. ±2–4 cm, tempo ca. ±0,2 ved 120 fps eller mere (mere ved 30–60 fps). Startlinjen for putts ca. ±1–2° ved god opsætning. Fejlen bliver større ved dårligt lys, skæv telefon eller hvis dele af kroppen skjules. Brug tallene til at følge udviklingen over tid, ikke som absolut facit.</div></details>';
   return h;
 }
 function viewResult(){
@@ -771,7 +898,7 @@ function viewResult(){
   h+='<div class="tl" id="ga-tl"><div class="rail"></div><div class="cur" id="ga-cur"></div></div>';
   h+='<div class="row2" style="margin-bottom:8px"><button class="chip" data-ga="step" data-v="-1" aria-label="Billede tilbage">◀</button><button class="chip" id="ga-play" data-ga="play">▶ Afspil</button><button class="chip" data-ga="step" data-v="1" aria-label="Billede frem">▶|</button></div>';
   h+='<div class="chips" style="margin-bottom:8px">'+[[1,'1×'],[0.25,'0,25×']].map(a=>'<button class="chip'+(st.rate===a[0]?' on':'')+'" data-ga="rate" data-v="'+a[0]+'">'+a[1]+'</button>').join('')+'</div>';
-  const O=[['skel','Skelet'],['nums','Numre'],['head','Hoved'],['hip','Hofte'],['back','Ryg'],['plane','Plan'],['path','Hænder']];
+  const O=[['skel','Skelet'],['nums','Numre'],['head','Hoved'],['hip','Hofte'],['back','Ryg'],['plane','Plan'],['path','Hænder']].concat(cur.roll&&cur.roll.pts?[['roll','Bold']]:[]);
   h+='<div class="chips" style="margin-bottom:10px">'+O.map(o=>'<button class="chip'+(st.fl[o[0]]?' on':'')+'" data-ga="fl" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>';
   h+='<div class="tiny" style="margin:0 2px 8px">Træk i markørerne på tidslinjen, hvis en fase er forkert. Målingerne regnes om med det samme.</div>';
   h+='<div id="ga-res">'+resultHTML(it,true)+'</div>';
@@ -796,7 +923,7 @@ function viewSettings(){
   let h='<div class="ga"><h1>Indstillinger</h1><div class="card"><div class="grp" style="margin-top:0">Hånd</div><div class="chips"><button class="chip'+(cf.handed==='R'?' on':'')+'" data-ga="handed" data-v="R">Højrehåndet</button><button class="chip'+(cf.handed==='L'?' on':'')+'" data-ga="handed" data-v="L">Venstrehåndet</button></div>';
   h+='<div class="grp">Model</div><div class="chips"><button class="chip'+(cf.model==='full'?' on':'')+'" data-ga="model" data-v="full">Full (hurtig)</button><button class="chip'+(cf.model==='heavy'?' on':'')+'" data-ga="model" data-v="heavy">Heavy (mere præcis)</button></div>';
   h+='<div class="grp">Din højde (cm)</div><input type="number" inputmode="numeric" id="ga-h" value="'+cf.height+'" style="max-width:120px">';
-  h+='<div class="grp">Køllelængder (cm)</div><div class="tiny" style="margin-bottom:6px">Bruges kun til skala, når køllen markeres.</div>'+Object.keys(GA_CLUBLEN).map(k=>'<div class="m" style="align-items:center;padding:4px 2px"><span>'+esc(k)+'</span><input class="num" type="number" inputmode="decimal" data-ga-cl="'+esc(k)+'" value="'+(cf.clubLen[k]||GA_CLUBLEN[k])+'" aria-label="Længde"></div>').join('')+'</div>';
+  h+='<div class="grp">Kameraets vinkel ned mod bolden (°), bruges til puttelinjen</div><input type="number" inputmode="numeric" id="ga-cam" value="'+cf.camElev+'" style="max-width:120px"><div class="tiny" style="margin:4px 2px">Stativ i hoftehøjde ca. 3 m bag bolden giver ca. 15–20°. Tættere eller højere giver en større vinkel.</div><div class="grp">Køllelængder (cm)</div><div class="tiny" style="margin-bottom:6px">Bruges kun til skala, når køllen markeres.</div>'+Object.keys(GA_CLUBLEN).map(k=>'<div class="m" style="align-items:center;padding:4px 2px"><span>'+esc(k)+'</span><input class="num" type="number" inputmode="decimal" data-ga-cl="'+esc(k)+'" value="'+(cf.clubLen[k]||GA_CLUBLEN[k])+'" aria-label="Længde"></div>').join('')+'</div>';
   h+='<div class="card">'+sw('keepVideo','Behold videoen','Gemmer videoen på telefonen, så du kan sammenligne med afspilning. Fylder meget.')+sw('markClub','Markér køllen ved adresse','Giver skafthældning og køllelængde som ekstra skala. To ekstra tryk.')+sw('debug','Fejlsøgning','Viser rå landmarks og billednummer under resultatet.')+'</div>';
   h+='<button class="big sec" data-ga="home">Tilbage</button></div>';
   return h;
@@ -820,7 +947,7 @@ function viewItem(){
   const it=st.item;
   let h='<div class="ga"><h1>'+esc(it.club)+' · '+(it.view==='dtl'?'bagfra':'forfra')+'</h1><div class="tiny" style="margin:0 2px 8px">'+dstr(it.ts)+'</div>';
   if(it.thumbs&&it.thumbs.length)h+='<div class="thumbs">'+it.thumbs.map(t=>'<img src="'+t.img+'" alt="'+t.k+'">').join('')+'</div><div class="tiny" style="margin:4px 2px 8px">'+it.thumbs.map(t=>t.k).join(' · ')+'</div>';
-  h+=resultHTML(it,false)+'<button class="big sec" data-ga="home">Tilbage</button></div>';
+  h+=resultHTML(it,false)+trackerCard(it)+'<button class="big sec" data-ga="home">Tilbage</button></div>';
   return h;
 }
 /* ---------- skærm-styring ---------- */
@@ -869,7 +996,13 @@ async function paintBall(){
   slider.oninput=()=>{st.frT=+slider.value;draw(c.v.duration*0.9*(+slider.value/1000))};
   const stat=document.getElementById('ga-stat');
   stat.textContent='Billedfrekvens ca. '+Math.round(c.fps)+' fps'+(c.fpsGuess?' (gættet)':'')+(c.slowmo>1?' · slowmotion ×'+c.slowmo:'')+' · '+c.W+'×'+c.H;
-  c.clicks=[];
+  c.clicks=[];c.target=null;c.ball=null;
+  const needTarget=()=>c.club==='Putter'&&c.view==='dtl'&&!c.target;
+  const advance=async()=>{
+    if(needTarget()){stat.textContent='Tryk nu på hullet (eller det sted, du sigter mod).';return}
+    if(cfg().markClub&&c.clicks.length<2){stat.textContent=c.clicks.length?'Tryk nu på køllehovedet.':'Tryk på grebet øverst på køllen og derefter på køllehovedet.';return}
+    await runAll();
+  };
   cv.onpointerdown=async ev=>{
     const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*cv.width,y=(ev.clientY-r.top)/r.height*cv.height;
     const x2=cv.getContext('2d');
@@ -877,12 +1010,14 @@ async function paintBall(){
       const d=detectBall(cv,x,y);
       c.ball={x:x/sc,y:y/sc,dPx:d/sc,auto:!!d};
       x2.strokeStyle='#fff';x2.lineWidth=3;x2.beginPath();x2.arc(x,y,d?d/2:12,0,6.3);x2.stroke();
-      if(cfg().markClub){stat.textContent='Tryk nu på grebet øverst på køllen og derefter på køllehovedet.';return}
-      await runAll();
+      await advance();
+    }else if(needTarget()){
+      c.target={x:x/sc,y:y/sc};x2.fillStyle='#ffd166';x2.beginPath();x2.arc(x,y,7,0,6.3);x2.fill();
+      await advance();
     }else if(cfg().markClub&&c.clicks.length<2){
       c.clicks.push({x:x/sc,y:y/sc});x2.fillStyle='#ffd166';x2.beginPath();x2.arc(x,y,6,0,6.3);x2.fill();
-      if(c.clicks.length===1)stat.textContent='Tryk nu på køllehovedet.';
-      if(c.clicks.length===2){c.clubLine={grip:c.clicks[0],head:c.clicks[1]};await runAll()}
+      if(c.clicks.length===2)c.clubLine={grip:c.clicks[0],head:c.clicks[1]};
+      await advance();
     }
   };
 }
@@ -899,10 +1034,18 @@ async function runAll(){
     // klublinje til core
     c.ana=gaAnalyse(c.frames,c.opt);
     if(c.ana.R.error){st.err='Jeg kunne ikke finde et svin i videoen. '+c.ana.R.error+' Tjek, at hele kroppen er i billedet, og at videoen starter før adresse.';st.screen='error';paint();return}
+    c.roll=null;c.optRoll=null;c.rollNote=null;
+    if(c.club==='Putter'&&c.view==='dtl'&&c.target){
+      setProg(0.9,'Følger bolden…');
+      try{c.roll=await trackRoll(c,setProg)}catch(e){if(e&&e.message==='Afbrudt')throw e;c.roll={err:'Bolden kunne ikke følges: '+(e.message||e)}}
+      if(c.roll.err)c.rollNote=c.roll.err;else c.optRoll={dev:c.roll.dev};
+      c.opt=optsFor(c);
+      const R2=gaRemeasure(c.ana.S,Object.assign({},c.ana.R.phases),c.opt,c.opt.tol);R2.phases=Object.assign({},R2.phases);c.ana.R=R2;
+    }
     c.thumbs=await keyframes(c);
-    c.item={id:uid(),ts:Date.now(),date:host.today(),club:c.club,view:c.view,handed:cfg().handed,R:trimR(c.ana.R),thumbs:c.thumbs,impactT:c.frames[c.ana.R.phases.P7]&&c.frames[c.ana.R.phases.P7].t,ball:c.ball&&{x:c.ball.x,y:c.ball.y,dPx:c.ball.dPx||0},fps:c.fps,slowmo:c.slowmo};
+    c.item={id:uid(),ts:Date.now(),date:host.today(),club:c.club,view:c.view,handed:cfg().handed,R:trimR(c.ana.R),thumbs:c.thumbs,impactT:c.frames[c.ana.R.phases.P7]&&c.frames[c.ana.R.phases.P7].t,ball:c.ball&&{x:c.ball.x,y:c.ball.y,dPx:c.ball.dPx||0},fps:c.fps,slowmo:c.slowmo,roll:c.roll&&!c.roll.err?{dev:c.roll.dev,side:c.roll.side,kmh:c.roll.kmh,n:c.roll.n}:null,rollErr:c.roll&&c.roll.err||null,tracker:{}};
     c.saved=false;
-    st.fl=st.fl||{skel:true,nums:false,head:true,hip:true,back:true,plane:true,path:true};
+    st.fl=st.fl||{skel:true,nums:false,head:true,hip:true,back:true,plane:true,path:true,roll:true};
     st.rate=st.rate||1;st.idx=c.ana.R.phases.P1;
     st.screen='result';paint();
   }catch(e){
@@ -1017,9 +1160,11 @@ async function saveVideo(){
 }
 async function saveItem(){
   const c=cur;
-  const it=Object.assign({},c.item);
-  if(cfg().keepVideo)it.video=c.file;
-  await dbPut(it);c.saved=true;paint();
+  try{
+    const it=Object.assign({},c.item);
+    if(cfg().keepVideo){it.video=c.file;c.item.video=c.file}
+    await dbPut(it);c.saved=true;paint();
+  }catch(e){console.error('GA save',e&&e.name,e&&e.message);alert('Kunne ikke gemme analysen: '+((e&&e.message)||e))}
 }
 async function initCompare(){
   const a=st.A,b=st.B;if(!a.video||!b.video)return;
@@ -1059,22 +1204,32 @@ const ACT={
   syncplay(){syncPlay()}
 };
 function onClick(e){const el=e.target.closest('[data-ga]');if(el&&rootEl&&rootEl.contains(el)&&ACT[el.dataset.ga])ACT[el.dataset.ga](el)}
+function onKey(e){if(e.key==='Enter'&&e.target&&e.target.dataset&&e.target.dataset.gaTr){e.preventDefault();e.target.blur()}}
 function onChange(e){
   const t=e.target;if(!rootEl||!rootEl.contains(t))return;
   const cf=cfg();
   if(t.dataset.gaTol){const k=t.dataset.gaTol,d=GA_TOL_DEFAULT[k],v=parseFloat(t.value);if(!d||!isFinite(v))return;const cur2=Object.assign({min:d.min,max:d.max},cf.tol[k]);cur2[t.dataset.w]=v;if(cur2.min>cur2.max){const x=cur2.min;cur2.min=cur2.max;cur2.max=x}cf.tol[k]=cur2;host.save()}
   if(t.dataset.gaCl){const v=parseFloat(t.value);if(isFinite(v)&&v>30&&v<200){cf.clubLen[t.dataset.gaCl]=v;host.save()}}
+  if(t.id==='ga-cam'){const v=parseFloat(t.value);if(isFinite(v)&&v>=5&&v<=60){cf.camElev=v;host.save()}}
+  if(t.dataset.gaTr){
+    const it=st.screen==='item'?st.item:(cur&&cur.item);if(it){
+      const v=parseFloat(String(t.value).replace(',','.'));it.tracker=it.tracker||{};
+      if(isFinite(v)&&TR_KEYS.includes(t.dataset.gaTr))it.tracker[t.dataset.gaTr]=v;else delete it.tracker[t.dataset.gaTr];
+      const d=document.getElementById('ga-trd');if(d)d.textContent=trDerived(it);
+      if(st.screen==='item'||(cur&&cur.saved))dbPut(it).catch(()=>{});
+    }
+  }
   if(t.id==='ga-h'){const v=parseFloat(t.value);if(isFinite(v)&&v>120&&v<230){cf.height=v;host.save()}}
 }
 let wired=false;
 function mount(el,h){
   host=h;rootEl=el;css();
-  if(!wired){document.addEventListener('click',onClick);document.addEventListener('change',onChange);wired=true}
+  if(!wired){document.addEventListener('click',onClick);document.addEventListener('change',onChange);document.addEventListener('keydown',onKey);wired=true}
   if(['result','ball'].includes(st.screen)&&!cur)st.screen='home';
   paint();
 }
 /* ---------- backup ---------- */
-function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo}}
+function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo,roll:it.roll||null,rollErr:it.rollErr||null,tracker:it.tracker||{}}}
 async function exportAll(){try{return (await dbAll()).map(stripForExport)}catch(e){return[]}}
 function cleanItem(x){
   const okS=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -1084,8 +1239,9 @@ function cleanItem(x){
   const th=Array.isArray(x.thumbs)?x.thumbs.filter(t=>t&&okS(t.k,4)&&typeof t.img==='string'&&t.img.indexOf('data:image/jpeg;base64,')===0&&t.img.length<200000).slice(0,4):[];
   const ms=R.metrics.filter(m=>m&&okS(m.id,30)&&okS(m.label,120)&&okS(m.unit,10)&&['ok','warn','na','info'].includes(m.status)&&(m.value===null||fin(m.value))).map(m=>({id:m.id,label:m.label,unit:m.unit,value:m.value,status:m.status,tol:m.tol&&fin(m.tol.min)&&fin(m.tol.max)?{min:m.tol.min,max:m.tol.max}:null,approx:!!m.approx,explain:okS(m.explain,400)?m.explain:''}));
   const out=JSON.parse(JSON.stringify(R));out.metrics=ms;
-  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1};
+  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1,roll:x.roll&&fin(x.roll.dev)?{dev:x.roll.dev,side:x.roll.dev>0?'højre':'venstre',kmh:fin(x.roll.kmh)?x.roll.kmh:null,n:fin(x.roll.n)?x.roll.n:0}:null,rollErr:okS(x.rollErr,300)?x.rollErr:null,tracker:cleanTr(x.tracker)};
 }
+function cleanTr(t){const o={};if(t&&typeof t==='object')TR_KEYS.forEach(k=>{if(fin(t[k])&&Math.abs(t[k])<5000)o[k]=t[k]});return o}
 async function importAll(arr){
   if(!Array.isArray(arr))return 0;let n=0;
   const have=new Set((await dbAll()).map(x=>x.id));
