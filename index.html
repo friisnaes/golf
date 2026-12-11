@@ -149,7 +149,8 @@ const sum=a=>a.reduce((x,y)=>x+y,0);
 const defaults=()=>({
   v:3,goalPutts:25,goalSwing:50,weekGoal:3,swings:[],swingLive:null,weakTheme:'V',
   goals:{styrke:2,kondition:2,golf:2},season:{date:''},strength:[],cardio:[],practice:[],react:{},strVar:{},strLive:null,
-  profile:{name:'',onboarded:false,theme:'skov',mods:{putts:true,swing:true,clubs:true,krop:false}},
+  profile:{name:'',onboarded:false,theme:'skov',mods:{putts:true,swing:true,clubs:true,krop:false,analyse:false}},
+  analyse:{handed:'R',model:'full',height:178,keepVideo:false,slowmo:1,club:'7i',view:'dtl',tol:{},clubLen:{},debug:false,guideSeen:false,markClub:false},
   smid:[{id:'ob_h',name:'Open book højre'},{id:'ob_v',name:'Open book venstre'},{id:'glute',name:'Glutebridges'},{id:'deadbug',name:'Deadbug'},{id:'krumsvaj',name:'Krum/svaj'},{id:'cobra',name:'Cobra/baby'}],
   styrke:[{id:'squat',name:'Squat',t:'reps'},{id:'udfald',name:'Udfald',t:'reps'},{id:'pushup',name:'Armstrækninger',t:'reps'},{id:'rot_h',name:'Rotationsøvelse højre',t:'reps'},{id:'rot_v',name:'Rotationsøvelse venstre',t:'reps'},{id:'planke',name:'Planke',t:'timed'},{id:'wallsit',name:'Wallsit',t:'timed'},{id:'bal_h',name:'Balance på ét ben, højre',t:'secs'},{id:'bal_v',name:'Balance på ét ben, venstre',t:'secs'}],
   clubs:['Driver','3-wood','5-wood','3i','5i','6i','7i','8i','9i','PW','A','52','56','60'],
@@ -165,6 +166,7 @@ function migrate(o){
   if(!o.strLive||typeof o.strLive!=='object')o.strLive=null;
   if(!o.profile||typeof o.profile!=='object')o.profile=defaults().profile;
   o.profile.mods=Object.assign({},defaults().profile.mods,o.profile.mods||{});
+  {const d=defaults().analyse,a=o.analyse&&typeof o.analyse==='object'&&!Array.isArray(o.analyse)?o.analyse:{};o.analyse=Object.assign({},d,a);if(!o.analyse.tol||typeof o.analyse.tol!=='object'||Array.isArray(o.analyse.tol))o.analyse.tol={};if(!o.analyse.clubLen||typeof o.analyse.clubLen!=='object'||Array.isArray(o.analyse.clubLen))o.analyse.clubLen={};if(!['R','L'].includes(o.analyse.handed))o.analyse.handed='R';if(!['full','heavy'].includes(o.analyse.model))o.analyse.model='full';if(![1,4,8].includes(o.analyse.slowmo))o.analyse.slowmo=1;if(!['dtl','fo'].includes(o.analyse.view))o.analyse.view='dtl'}
   o.putts.forEach(p=>{if(p.env!=='in'&&p.env!=='out')p.env=(p.date==='2026-12-10'?'out':'in')});
   o.v=3;return o;
 }
@@ -184,7 +186,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
 
 let currentDate=today();
 const _q=new URLSearchParams(location.search).get('tab');
-const S={tab:['krop','putts','swing','clubs','stats','more'].includes(_q)?_q:'today',date:currentDate,club:null,form:{dist:'2'},flash:'',program:false};
+const S={tab:['krop','putts','swing','clubs','analyse','stats','more'].includes(_q)?_q:'today',date:currentDate,club:null,form:{dist:'2'},flash:'',program:false};
 
 /* ---------- data helpers ---------- */
 function items(){
@@ -585,16 +587,34 @@ function viewMore(){
   h+='<h2>Nulstil</h2><button class="btn d w" data-a="reset">Slet alle data på denne enhed</button>';
   return h;
 }
+function viewAnalyse(){return '<div id="ga-root"><p class="mut" style="margin:16px 4px">Henter Svinganalyse…</p></div>'}
+let GAP=null;
+function loadAnalyse(){
+  if(window.GolfAnalyse)return Promise.resolve(window.GolfAnalyse);
+  if(GAP)return GAP;
+  GAP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='analyse.js';s.onload=()=>res(window.GolfAnalyse);s.onerror=()=>{GAP=null;rej(new Error('analyse.js'))};document.head.appendChild(s)});
+  return GAP;
+}
+function mountAnalyse(){
+  const el=document.getElementById('ga-root');
+  loadAnalyse().then(g=>{const e2=document.getElementById('ga-root');if(e2&&S.tab==='analyse')g.mount(e2,{cfg:()=>db.analyse,save:()=>save(),today:()=>today()})}).catch(()=>{const e2=document.getElementById('ga-root');if(e2)e2.innerHTML='<div class="card"><b>Svinganalyse kunne ikke hentes.</b><p class="mut">Filen analyse.js mangler eller du er offline første gang. Tjek forbindelsen og prøv igen.</p></div>'});
+}
+async function exportText(){
+  const o=JSON.parse(JSON.stringify(db));
+  if(MODS().analyse){try{const g=await loadAnalyse();o.analysis=await g.exportAll()}catch(e){}}
+  return JSON.stringify(o);
+}
 function render(){
   applyTheme();
   const nav=document.getElementById('nav');
   if(!db.profile.onboarded){document.getElementById('app').innerHTML=viewOnb();nav.style.display='none';return}
   nav.style.display='';
-  const tabsAll=[['today','I dag','<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],['krop','Krop','<path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12"/>',MODS().krop],['putts','Putts','<path d="M8 21V4l9 4-9 4"/><path d="M4 21h8"/>',MODS().putts],['swing','Sving','<path d="M4 20C4 11 10 5 20 4"/><circle cx="19" cy="5" r="1.6"/>',MODS().swing],['clubs','Slag','<path d="M3 17L17 3l4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2"/>',MODS().clubs],['stats','Statistik','<path d="M4 20V10M10 20V4M16 20v-8M2 20h20"/>'],['more','Mere','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
+  const tabsAll=[['today','I dag','<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],['krop','Krop','<path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12"/>',MODS().krop],['putts','Putts','<path d="M8 21V4l9 4-9 4"/><path d="M4 21h8"/>',MODS().putts],['swing','Sving','<path d="M4 20C4 11 10 5 20 4"/><circle cx="19" cy="5" r="1.6"/>',MODS().swing],['clubs','Slag','<path d="M3 17L17 3l4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2"/>',MODS().clubs],['analyse','Analyse','<circle cx="12" cy="6" r="2.3"/><path d="M12 9v6M8 11l4 2 4-2M9 21l3-6 3 6"/>',MODS().analyse],['stats','Statistik','<path d="M4 20V10M10 20V4M16 20v-8M2 20h20"/>'],['more','Mere','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
   const tabs=tabsAll.filter(t=>t[3]===undefined||t[3]);
   if(S.tab!=='help'&&!tabs.some(t=>t[0]===S.tab))S.tab='today';
-  const v={today:viewToday,krop:viewKrop,putts:viewPutts,swing:viewSwing,clubs:viewClubs,stats:viewStats,more:viewMore,help:viewHelp}[S.tab]();
+  const v={today:viewToday,krop:viewKrop,putts:viewPutts,swing:viewSwing,clubs:viewClubs,analyse:viewAnalyse,stats:viewStats,more:viewMore,help:viewHelp}[S.tab]();
   document.getElementById('app').innerHTML=v;
+  if(S.tab==='analyse')mountAnalyse();
   nav.innerHTML=tabs.map(t=>'<button class="'+((S.tab===t[0]||(S.tab==='help'&&t[0]==='more'))?'on':'')+'" data-a="nav" data-t="'+t[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+t[2]+'</svg>'+t[1]+'</button>').join('');
   const program=document.querySelector('.program');
   if(program)program.ontoggle=()=>{S.program=program.open};
@@ -677,6 +697,10 @@ function doMerge(txt){
   if(c.season&&!next.season.date)next.season.date=c.season;
   db=next;
   S.flash='Flettet. '+a+' nye poster lagt til.';S.form.paste='';save();render();
+  if(Array.isArray(o.analysis)&&o.analysis.length){
+    if(MODS().analyse)loadAnalyse().then(g=>g.importAll(o.analysis)).then(n=>{S.flash+=' '+n+' svinganalyser lagt til.';render()}).catch(()=>{});
+    else{S.flash+=' Filen indeholder svinganalyser. Slå Svinganalyse til under Mere og flet igen for at hente dem.';render()}
+  }
 }
 
 /* ---------- Svingtræner-program ---------- */
@@ -768,8 +792,8 @@ function viewSwing(){
 let DEF=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DEF=e;if(S.tab==='more'&&db.profile.onboarded)render()});
 function modSwitches(ob){
-  const M=[['krop','Styrke og kondition','Helkropspas, gang og andet kondition'],['putts','Putting','25 holede puts og stribe i træk'],['swing','Svingtræner','Dagligt program med live-tæller'],['clubs','Køller','Slaglængder pr. kølle, fx fra Toptracer']];
-  return M.filter(m=>!(ob&&m[0]==='krop')).map(m=>'<button type="button" class="sw'+(MODS()[m[0]]?' on':'')+'" data-a="modtog" data-m="'+m[0]+'" aria-pressed="'+!!MODS()[m[0]]+'"><span><b>'+m[1]+'</b><small>'+m[2]+'</small></span><i></i></button>').join('');
+  const M=[['krop','Styrke og kondition','Helkropspas, gang og andet kondition'],['putts','Putting','25 holede puts og stribe i træk'],['swing','Svingtræner','Dagligt program med live-tæller'],['clubs','Køller','Slaglængder pr. kølle, fx fra Toptracer'],['analyse','Svinganalyse','Analysér video af sving og puts på telefonen. Kræver internet første gang']];
+  return M.filter(m=>!(ob&&(m[0]==='krop'||m[0]==='analyse'))).map(m=>'<button type="button" class="sw'+(MODS()[m[0]]?' on':'')+'" data-a="modtog" data-m="'+m[0]+'" aria-pressed="'+!!MODS()[m[0]]+'"><span><b>'+m[1]+'</b><small>'+m[2]+'</small></span><i></i></button>').join('');
 }
 function viewOnb(){
   return '<div class="onb"><div class="mut">Velkommen</div><h1>Din daglige træning, samlet ét sted</h1><p class="lead">Afkryds øvelser, hold streaks og følg din fremgang. Alt ligger på din egen telefon.</p>'+
@@ -778,7 +802,7 @@ function viewOnb(){
   '<h2>Udseende</h2><div class="chips" style="margin-bottom:18px">'+Object.keys(THEMES).map(k=>'<button class="chip'+(db.profile.theme===k?' on':'')+'" data-a="theme" data-k="'+k+'">'+THEMES[k][0]+'</button>').join('')+'</div>'+
   '<button class="btn p w" style="min-height:52px;font-size:17px" data-a="onbdone">Kom i gang</button><p class="mut" style="text-align:center">Du kan ændre alt senere under Mere.</p></div>';
 }
-const HELP=[["Kom i gang", ["Åbn linket i Chrome (Android) eller Safari (iPhone). Vælg Installér app eller Føj til hjemmeskærm, så ligger appen som et ikon.", "Første gang skriver du dit navn og vælger, hvad du vil registrere. Det kan ændres senere under Mere."]], ["Ugens overblik", ["Forsiden viser dit golfmål for ugen. Slår du Styrke og kondition til under Mere, kommer der to mål mere. Hvert mål tæller højst én dag pr. dato, og målene kan ændres under Mere.", "Forslaget til næste pas er frivilligt. Når ugens mål er nået, får du en kvittering og ingen krav om mere.", "Hviledag pauser dine streaks. En hviledag uden aktivitet tæller som hvile."]], ["Styrke, gang og kondition (tilvalg)", ["Dette er et tilvalg. Slå det til under Mere → Moduler → Styrke og kondition. Så dukker fanen Krop op, og ugens mål for styrke og kondition kommer på forsiden. De gamle øvelser på forsiden er uændrede.", "Under Krop starter du et helkropspas på cirka 25–35 minutter: knædominant, hoftedominant, træk, pres og kropsstabilitet. Vælg variant, eller skriv din egen. Du behøver kun markere Udført. Sæt, gentagelser, sekunder og belastning er valgfrie.", "Kun et gemt helkropspas tæller mod ugens styrkemål. Et kort styrkepas gemmes i historikken, men tæller ikke mod målet. Appen gemmer aldrig sidste uges tal for dig. Brug \"Brug sidste tal\", hvis du vil genbruge dem.", "Stop, mens der er cirka 2–3 gode gentagelser tilbage. Bagefter kan du svare Som sædvanligt eller Mere generet, samme dag og næste morgen.", "Gang, cykel og anden kondition gemmer du med minutter. Gangtid vises for sig."]], ["Putts", ["Vælg Fuld (25 holede), Test: 10 forsøg eller Kort træning, vælg afstand, og vælg om du putter inde eller ude. Tryk HOLET eller FORBI efter hvert putt.", "Tests på 10 forsøg sammenlignes kun med tests på samme afstand. De indgår ikke i rekorderne for 25 holede. Kort træning gemmes og tæller som golfaktivitet.", "Under statistikken kan du filtrere på Alle, Inde og Ude. Skift en gammel session mellem inde og ude med knappen ved sessionen."]], ["Sving", ["Vælg Fuldt teknikpas (dagens blokke) eller Kort teknikpas på 10 eller 20 sving med dagens tema.", "Lav hele blokken og tryk BLOK FÆRDIG. Der er pause på 45 sekunder mellem blokkene. Vil du stoppe midt i en blok, tryk Gem og afslut og skriv, hvor mange sving du nåede. Alt med mindst ét sving tæller i golfoversigten.", "Til sidst giver du dagens tema 1 til 5 i score."]], ["Slag og range", ["Under Slag gemmer du et træningspas med type (range, simulator eller kortspil), evt. antal slag og en målopgave. Du behøver ikke længdedata.", "Til slaglængder vælger du kølle og skriver antal slag og gennemsnitlig carry og total fra Toptracer. Skriver du begge dele samme dag, tæller slagene kun én gang i totalen.", "Opvarmningen før range og runde ligger samme sted."]], ["Sæsonplan", ["Under Mere vælger du dato for første runde. Forslagene tilpasses: vinter med styrke, gang og korte teknikpas, de sidste 4–6 uger med flere slag og længere ture, og de sidste 1–2 uger med udendørs træning og evt. 9 huller. Skift datoen, når planerne ændrer sig. Din historik flytter sig ikke."]], ["Statistik", ["Totaler, varmekort for de seneste 10 uger, ugemål for de seneste 6 uger, styrke og balance samt streaks."]], ["Backup og to enheder", ["Dine data ligger kun på den enhed, du bruger. Tag backup under Mere ca. hver 14. dag: Eksportér fil eller Kopiér data.", "Til telefon og tablet: Eksportér på den ene, og vælg Flet på den anden. Flet kan køres flere gange uden dubletter, og forkerte data afvises, før noget ændres."]], ["Del appen", ["Under Mere trykker du Del appen og sender linket. Alle får deres egen app og egne data, og der er intet login."]]];
+const HELP=[["Kom i gang", ["Åbn linket i Chrome (Android) eller Safari (iPhone). Vælg Installér app eller Føj til hjemmeskærm, så ligger appen som et ikon.", "Første gang skriver du dit navn og vælger, hvad du vil registrere. Det kan ændres senere under Mere."]], ["Ugens overblik", ["Forsiden viser dit golfmål for ugen. Slår du Styrke og kondition til under Mere, kommer der to mål mere. Hvert mål tæller højst én dag pr. dato, og målene kan ændres under Mere.", "Forslaget til næste pas er frivilligt. Når ugens mål er nået, får du en kvittering og ingen krav om mere.", "Hviledag pauser dine streaks. En hviledag uden aktivitet tæller som hvile."]], ["Styrke, gang og kondition (tilvalg)", ["Dette er et tilvalg. Slå det til under Mere → Moduler → Styrke og kondition. Så dukker fanen Krop op, og ugens mål for styrke og kondition kommer på forsiden. De gamle øvelser på forsiden er uændrede.", "Under Krop starter du et helkropspas på cirka 25–35 minutter: knædominant, hoftedominant, træk, pres og kropsstabilitet. Vælg variant, eller skriv din egen. Du behøver kun markere Udført. Sæt, gentagelser, sekunder og belastning er valgfrie.", "Kun et gemt helkropspas tæller mod ugens styrkemål. Et kort styrkepas gemmes i historikken, men tæller ikke mod målet. Appen gemmer aldrig sidste uges tal for dig. Brug \"Brug sidste tal\", hvis du vil genbruge dem.", "Stop, mens der er cirka 2–3 gode gentagelser tilbage. Bagefter kan du svare Som sædvanligt eller Mere generet, samme dag og næste morgen.", "Gang, cykel og anden kondition gemmer du med minutter. Gangtid vises for sig."]], ["Putts", ["Vælg Fuld (25 holede), Test: 10 forsøg eller Kort træning, vælg afstand, og vælg om du putter inde eller ude. Tryk HOLET eller FORBI efter hvert putt.", "Tests på 10 forsøg sammenlignes kun med tests på samme afstand. De indgår ikke i rekorderne for 25 holede. Kort træning gemmes og tæller som golfaktivitet.", "Under statistikken kan du filtrere på Alle, Inde og Ude. Skift en gammel session mellem inde og ude med knappen ved sessionen."]], ["Sving", ["Vælg Fuldt teknikpas (dagens blokke) eller Kort teknikpas på 10 eller 20 sving med dagens tema.", "Lav hele blokken og tryk BLOK FÆRDIG. Der er pause på 45 sekunder mellem blokkene. Vil du stoppe midt i en blok, tryk Gem og afslut og skriv, hvor mange sving du nåede. Alt med mindst ét sving tæller i golfoversigten.", "Til sidst giver du dagens tema 1 til 5 i score."]], ["Slag og range", ["Under Slag gemmer du et træningspas med type (range, simulator eller kortspil), evt. antal slag og en målopgave. Du behøver ikke længdedata.", "Til slaglængder vælger du kølle og skriver antal slag og gennemsnitlig carry og total fra Toptracer. Skriver du begge dele samme dag, tæller slagene kun én gang i totalen.", "Opvarmningen før range og runde ligger samme sted."]], ["Sæsonplan", ["Under Mere vælger du dato for første runde. Forslagene tilpasses: vinter med styrke, gang og korte teknikpas, de sidste 4–6 uger med flere slag og længere ture, og de sidste 1–2 uger med udendørs træning og evt. 9 huller. Skift datoen, når planerne ændrer sig. Din historik flytter sig ikke."]], ["Svinganalyse (tilvalg)", ["Slå det til under Mere → Moduler → Svinganalyse. Så dukker fanen Analyse op. Første gang henter appen analysemotoren fra internettet (ca. 20 MB). Derefter virker den også uden net. Videoen analyseres på telefonen og sendes aldrig nogen steder.", "Vælg kølle, vinkel (Bagfra eller Forfra) og Optag video eller Vælg video. Tryk på bolden, så starter analysen. Et klip på 3 sekunder i 240 fps tager typisk under et minut.", "Du får en score fra 0 til 100, ét hovedråd med tal og højst to mindre råd. Under Sådan er scoren regnet kan du se vægtene, og under Sådan har jeg målt kan du se, hvordan hver måling er fundet. Tal markeret med ca. er skøn.", "Er en fase forkert (fx top eller impact), så træk i markøren på tidslinjen. Målingerne regnes om med det samme. Afspil i 1× eller 0,25×, eller gå billede for billede med pilene.", "Gem analyse lægger tal og fire stillbilleder i historikken. Videoen gemmes ikke, medmindre du slår Behold videoen til under Indstillinger. Gem video laver en .webm-fil med skelet og linjer på.", "Tolerancerne under Mine mål kan du ændre. Putterbladets vinkel ved impact kan en video ikke måle."]], ["Statistik", ["Totaler, varmekort for de seneste 10 uger, ugemål for de seneste 6 uger, styrke og balance samt streaks."]], ["Backup og to enheder", ["Dine data ligger kun på den enhed, du bruger. Tag backup under Mere ca. hver 14. dag: Eksportér fil eller Kopiér data.", "Til telefon og tablet: Eksportér på den ene, og vælg Flet på den anden. Flet kan køres flere gange uden dubletter, og forkerte data afvises, før noget ændres."]], ["Del appen", ["Under Mere trykker du Del appen og sender linket. Alle får deres egen app og egne data, og der er intet login."]]];
 function viewHelp(){
   let h='<div class="top"><button class="ib" data-a="helpback" aria-label="Tilbage">‹</button><div class="d">Sådan bruger du appen</div><span style="width:44px"></span></div>';
   HELP.forEach((x,i)=>{h+='<details class="card"'+(i===0?' open':'')+'><summary style="cursor:pointer;font-weight:700;font-size:16px">'+esc(x[0])+'</summary>'+x[1].map(p=>'<p style="margin:10px 0 0">'+esc(p)+'</p>').join('')+'</details>'});
@@ -869,15 +893,16 @@ const A={
   addex(el){const g=el.dataset.g,v=(S.form['new_'+g]||'').trim();if(!v)return;const o={id:'u'+uid(),name:v};if(g==='styrke')o.t=S.form.new_styrke_t||'reps';db[g].push(o);S.form['new_'+g]='';save();render()},
   delex(el){if(confirm('Fjern øvelsen fra listen? Gamle afkrydsninger bevares.')){const g=el.dataset.g;db[g]=db[g].filter(x=>x.id!==el.dataset.id);save();render()}},
   addclub(){const v=(S.form.new_club||'').trim();if(v&&!db.clubs.includes(v))db.clubs.push(v);S.form.new_club='';save();render()},
-  export(){
+  async export(){
     db.lastBackup=Date.now();save();
-    const b=new Blob([JSON.stringify(db)],{type:'application/json'}),a=document.createElement('a');
+    const t=await exportText();
+    const b=new Blob([t],{type:'application/json'}),a=document.createElement('a');
     a.href=URL.createObjectURL(b);a.download='golf-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
     S.flash='Backup-filen er gemt i Overførsler/Downloads på denne enhed.';render();
   },
-  copy(){
-    db.lastBackup=Date.now();save();const t=JSON.stringify(db);
-    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{S.flash='Data kopieret. Indsæt på den anden enhed og tryk Flet.';render()}).catch(()=>{S.form.paste=t;S.flash='Kopiér teksten i feltet nedenfor manuelt.';render()});
+  async copy(){
+    db.lastBackup=Date.now();save();const t=await exportText();
+    await (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{S.flash='Data kopieret. Indsæt på den anden enhed og tryk Flet.';render()}).catch(()=>{S.form.paste=t;S.flash='Kopiér teksten i feltet nedenfor manuelt.';render()});
   },
   merge(){doMerge(S.form.paste||'')},
   reset(){if(confirm('Slet ALT på denne enhed? Tag backup først.')&&confirm('Er du helt sikker?')){db=defaults();save();render()}}
