@@ -9,7 +9,7 @@ const GA_CLUBS={
   'Putter':['Putter']
 };
 const GA_CLUBLEN={'Driver':115.6,'3-wood':109,'5-wood':107,'3i':99,'4i':97.7,'5i':96.4,'6i':95.1,'7i':93.8,'8i':92.5,'9i':91.2,'PW':91,'A':90,'52°':90,'56°':90,'60°':90,'Putter':87};
-const GA_VIEWS={dtl:'Bagfra – front mod target',fo:'Forfra – front mod mig'};
+const GA_VIEWS={dtl:'Down the line – kamera bag dig på mållinjen',fo:'Face on – kamera ud for bolden, mod dig'};
 function gaClubClass(c){if(c==='Putter')return 'putter';if(c==='Driver')return 'driver';if(c==='3-wood'||c==='5-wood')return 'wood';if(c==='3i'||c==='4i'||c==='5i')return 'long';if(c==='6i'||c==='7i'||c==='8i')return 'mid';return 'short'}
 /* Redigerbare tolerancer: ok hvis min<=værdi<=max. Realistiske amatørmål, ikke tour-tal. */
 const GA_TOL_DEFAULT={
@@ -263,8 +263,8 @@ function gaMeasure(S,ph,opt,tol,R,sd){
   // vinkelselvkontrol
   const shW=gaAvg(S,q=>Math.abs(S.X[GA_IDX.shL][q]-S.X[GA_IDX.shR][q]),i1,3),Lt=gaTorsoLen(S),ratio=shW/Lt;
   R.viewRatio=ratio;
-  if(view==='fo'&&ratio<0.45)R.checks.push({level:'warn',text:'Videoen ligner en vinkel bagfra, men du har valgt forfra (skulderbredden er smal i billedet). Tjek vinklen.'});
-  if(view==='dtl'&&ratio>0.8)R.checks.push({level:'warn',text:'Videoen ligner en vinkel forfra, men du har valgt bagfra (skuldrene er brede i billedet). Tjek vinklen.'});
+  if(view==='fo'&&ratio<0.45)R.checks.push({level:'warn',text:'Videoen ligner en Down the line-vinkel, men du har valgt Face on (skulderbredden er smal i billedet). Tjek vinklen.'});
+  if(view==='dtl'&&ratio>0.8)R.checks.push({level:'warn',text:'Videoen ligner en Face on-vinkel, men du har valgt Down the line (skuldrene er brede i billedet). Tjek vinklen.'});
   // opsætningstjek
   const ankTilt=gaDeg(Math.atan2(leadAn.y-trailAn.y,leadAn.x-trailAn.x));
   if(view==='fo'&&isFinite(ankTilt)){const a=Math.abs(ankTilt)>90?180-Math.abs(ankTilt):Math.abs(ankTilt);if(a>6)R.checks.push({level:'warn',text:'Kameraet ser skævt ud (fødderne hælder ca. '+a.toFixed(0)+'°). Hold telefonen vandret.'})}
@@ -481,15 +481,81 @@ function gaAdvice(R,tol,putt){
   if(!bad.length)return{main:'Solidt sving i det, appen kan måle. Hold tempoet og fortsæt med at optage med samme vinkel, så du kan følge udviklingen.',more:[]};
   return{main:GA_ADV[bad[0].m.id](bad[0].m),mainId:bad[0].m.id,more:bad.slice(1,3).map(x=>GA_ADV[x.m.id](x.m))};
 }
-if(typeof module!=='undefined'&&module.exports&&0)module.exports={GA_IDX,GA_TOL_DEFAULT,GA_WEIGHTS,GA_CLUBS,GA_CLUBLEN,gaAnalyse,gaRemeasure,gaPrepare,gaSwingPhases,gaPuttPhases,gaClubClass,gaScale,gaOneEuro,gaSide};
+
+/* ---------- opdel af et langt klip i enkeltsving ---------- */
+/* frames: grov scanning af hele klippet (ca. 10 billeder/s) med t i videotid. Returnerer tidsrum for hvert sving. */
+function gaSegment(frames,o){
+  o=o||{};const K=Math.max(1,(o.K|0)||1),slow=o.slowmo>1?o.slowmo:1;
+  const S=gaPrepare(frames,{H:o.H,W:o.W,slowmo:1}),N=S.N;
+  if(N<8)return{ok:false,reason:'Klippet er for kort.'};
+  const sd=gaSide(o.handed||'R'),Lt=gaTorsoLen(S),hs=gaHandSeries(S,sd),vs=gaSpeed(S,hs.hx,hs.hy,Lt);
+  const v=vs.slice();for(let i=1;i<N-1;i++)v[i]=(vs[i-1]+vs[i]+vs[i+1])/3;
+  const dt=(S.t[N-1]-S.t[0])/(N-1)||0.1,dur=o.dur||(S.t[N-1]+dt/2);
+  const minSep=Math.max(2,Math.ceil(2.0*slow/dt));
+  const cand=[];for(let i=1;i<N-1;i++)if(v[i]>0&&v[i]>=v[i-1]&&v[i]>=v[i+1])cand.push(i);
+  cand.sort((a,b)=>v[b]-v[a]);
+  const P=[];let vref=0;
+  for(const i of cand){
+    if(P.length>=K)break;
+    if(v[i]<1.0)break;
+    if(P.length&&v[i]<0.35*vref)break;
+    if(P.some(j=>Math.abs(j-i)<minSep))continue;
+    if(!P.length)vref=v[i];P.push(i);
+  }
+  if(!P.length)return{ok:false,reason:'Jeg kunne ikke finde nogen sving i klippet (ingen tydelig bevægelse).'};
+  P.sort((a,b)=>a-b);
+  const T=i=>S.t[i],tail=2.5*slow;
+  // start: inde i den rolige adresse-periode lige før svinget, så grundniveauet i analysen bliver rigtigt
+  const segs=P.map((p,k)=>{
+    const qthr=Math.max(0.25,0.06*v[p]),floor=k?P[k-1]+Math.ceil(1.0*slow/dt):0;
+    let j=p-1;while(j>floor+1&&!(v[j]<qthr&&v[j-1]<qthr))j--;
+    let r=j;while(r>floor&&v[r-1]<qthr)r--;
+    const si=Math.max(floor,r,j-Math.ceil(0.8*slow/dt));
+    return{tp:T(p),t0:T(si),t1:Math.min(dur,T(p)+tail)};
+  });
+  return{ok:true,segs,found:P.length,wanted:K,peaks:P.map(p=>({t:T(p),v:v[p]}))};
+}
+/* ---------- samlet statistik for et sæt sving ---------- */
+function gaSetStats(items){
+  const nf=x=>typeof x==='number'&&isFinite(x);
+  const ok=(items||[]).filter(x=>x&&x.R&&!x.R.error&&Array.isArray(x.R.metrics));
+  const scores=ok.map(x=>x.R.score&&nf(x.R.score.value)?x.R.score.value:null);
+  const sv=scores.filter(nf);
+  const mean=a=>a.reduce((p,q)=>p+q,0)/a.length;
+  const sdev=a=>a.length>1?Math.sqrt(a.reduce((p,q)=>p+(q-mean(a))*(q-mean(a)),0)/(a.length-1)):null;
+  const ids=[];ok.forEach(x=>x.R.metrics.forEach(m=>{if(ids.indexOf(m.id)<0)ids.push(m.id)}));
+  const rows=ids.map(id=>{
+    const ms=ok.map(x=>x.R.metrics.find(q=>q.id===id)),first=ms.find(Boolean);
+    const vals=ms.map(m=>m&&nf(m.value)?m.value:null),v=vals.filter(nf);
+    const tol=first.tol&&nf(first.tol.min)&&nf(first.tol.max)?{min:first.tol.min,max:first.tol.max}:null;
+    const mn=v.length?mean(v):null,sd=sdev(v);
+    const status=mn==null?'na':(tol?(mn>=tol.min&&mn<=tol.max?'ok':'warn'):'info');
+    return{id,label:first.label,unit:first.unit,vals,n:v.length,mean:mn,sd,tol,status,
+      inTol:tol?v.filter(a=>a>=tol.min&&a<=tol.max).length:null,
+      rel:sd!=null&&tol&&tol.max>tol.min?sd/(tol.max-tol.min):null};
+  });
+  const view=ok.length?ok[0].view:'dtl';
+  const Ravg={view,putt:false,metrics:rows.filter(r=>r.mean!=null).map(r=>({id:r.id,label:r.label,unit:r.unit,value:r.mean,status:r.status,tol:r.tol,approx:false,explain:''}))};
+  const tolm={};rows.forEach(r=>{if(r.tol)tolm[r.id]=r.tol});
+  let advice=null,score=null;
+  if(Ravg.metrics.length&&GA_WEIGHTS[view]){try{score=gaScore(Ravg,tolm,view,false).value;advice=gaAdvice(Ravg,tolm,false)}catch(e){}}
+  const ranked=rows.filter(r=>r.rel!=null&&r.n>=3&&GA_WEIGHTS[view]&&GA_WEIGHTS[view][r.id]).sort((a,b)=>b.rel-a.rel);
+  let bi=-1,wi=-1;scores.forEach((s,i)=>{if(s==null)return;if(bi<0||s>scores[bi])bi=i;if(wi<0||s<scores[wi])wi=i});
+  return{used:ok,n:ok.length,scores,avgScore:sv.length?mean(sv):null,sdScore:sdev(sv),best:bi,worst:wi,rows,advice,scoreOfAvg:score,
+    unstable:ranked.slice(0,2),stable:ranked.length>2?ranked.slice(-1):[]};
+}
+if(typeof module!=='undefined'&&module.exports&&0)module.exports={gaSegment,gaSetStats,GA_IDX,GA_TOL_DEFAULT,GA_WEIGHTS,GA_CLUBS,GA_CLUBLEN,gaAnalyse,gaRemeasure,gaPrepare,gaSwingPhases,gaPuttPhases,gaClubClass,gaScale,gaOneEuro,gaSide};
 
 /* ===== Svinganalyse: app-lag (video, MediaPipe, UI, lager) ===== */
 const MP_VER='1.3.0';
 const MP_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+MP_VER+'/';
 const MODEL_URL=m=>'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_'+(m==='heavy'?'heavy':'full')+'/float16/1/pose_landmarker_'+(m==='heavy'?'heavy':'full')+'.task';
-const GA_DEF={handed:'R',model:'full',height:178,keepVideo:false,slowmo:1,club:'7i',view:'dtl',tol:{},clubLen:{},debug:false,guideSeen:false,markClub:false,camElev:18};
+const GA_DEF={handed:'R',model:'full',height:178,keepVideo:false,slowmo:1,club:'7i',view:'dtl',tol:{},clubLen:{},debug:false,guideSeen:false,markClub:false,camElev:18,setN:1};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fin=v=>typeof v==='number'&&isFinite(v);
+const VN=v=>v==='dtl'?'Down the line':'Face on';
+const setN=()=>{const n=cfg().setN;return [1,3,5,10].includes(n)?n:1};
+const setMode=()=>!!cur&&cur.club!=='Putter'&&setN()>1;
 const PH_NAMES={P1:'P1 adresse',P2:'P2',P4:'P4 top',P6:'P6',P7:'P7 impact',P10:'P10 finish'};
 const PUTT_PH=['P1','P4','P7','P10'],SWING_PH=['P1','P2','P4','P6','P7','P10'];
 let host=null,rootEl=null,st={screen:'home'},cur=null,listCache=null,playTimer=0;
@@ -816,23 +882,38 @@ function css(){
 }
 /* ---------- UI: skærme ---------- */
 function allClubs(){return Object.entries(GA_CLUBS)}
+function camSketch(){
+  return '<svg viewBox="0 0 320 190" style="width:100%;max-width:420px;display:block;margin:6px auto 10px" role="img" aria-label="Kameraopstilling: A bag dig på mållinjen (Down the line), B ud for bolden (Face on)">'+
+  '<rect x="40" y="14" width="250" height="124" rx="6" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="4 3"/>'+
+  '<line x1="62" y1="92" x2="268" y2="92" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4"/>'+
+  '<polygon points="268,86 280,92 268,98" fill="var(--acc)"/>'+
+  '<text x="262" y="112" font-size="11" fill="var(--txt)" text-anchor="end">Target →</text>'+
+  '<circle cx="118" cy="92" r="4.5" fill="var(--txt)"/><text x="126" y="108" font-size="10" fill="var(--mut)">bold</text>'+
+  '<circle cx="104" cy="52" r="6" fill="var(--acc)"/><circle cx="124" cy="52" r="6" fill="var(--acc)"/><text x="136" y="48" font-size="11" fill="var(--txt)">dig</text>'+
+  '<rect x="14" y="82" width="22" height="20" rx="4" fill="var(--card2)" stroke="var(--txt)" stroke-width="1.5"/><polygon points="36,92 46,86 46,98" fill="var(--txt)"/>'+
+  '<text x="24" y="120" font-size="12" font-weight="700" fill="var(--txt)" text-anchor="middle">A</text><text x="24" y="133" font-size="9" fill="var(--mut)" text-anchor="middle">Down the</text><text x="24" y="143" font-size="9" fill="var(--mut)" text-anchor="middle">line</text>'+
+  '<rect x="140" y="152" width="24" height="20" rx="4" fill="var(--card2)" stroke="var(--txt)" stroke-width="1.5"/><polygon points="152,152 146,142 158,142" fill="var(--txt)"/>'+
+  '<text x="176" y="166" font-size="12" font-weight="700" fill="var(--txt)">B  Face on</text>'+
+  '</svg>';
+}
 function viewHome(){
   const cf=cfg();
   let h='<div class="ga"><h1>Svinganalyse</h1><p class="tiny" style="margin:0 2px 8px">Alt kører på din telefon. Videoen forlader den aldrig.</p>';
   h+='<div class="card"><div class="grp" style="margin-top:0">Kølle</div>';
   allClubs().forEach(([g,list])=>{h+='<div class="chips" style="margin-bottom:6px">'+list.map(c=>'<button class="chip'+(cf.club===c?' on':'')+'" data-ga="club" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>'});
-  h+='<div class="grp">Vinkel</div><div class="chips"><button class="chip'+(cf.view==='dtl'?' on':'')+'" data-ga="view" data-v="dtl">Bagfra</button><button class="chip'+(cf.view==='fo'?' on':'')+'" data-ga="view" data-v="fo">Forfra</button></div>';
+  h+='<div class="grp">Vinkel</div><div class="chips"><button class="chip'+(cf.view==='dtl'?' on':'')+'" data-ga="view" data-v="dtl">Down the line</button><button class="chip'+(cf.view==='fo'?' on':'')+'" data-ga="view" data-v="fo">Face on</button></div>';
+  h+='<div class="grp">Antal sving i klippet</div><div class="chips">'+[1,3,5,10].map(n=>'<button class="chip'+(setN()===n?' on':'')+'" data-ga="setn" data-v="'+n+'">'+(n===1?'1 (ét slag)':n+' sving')+'</button>').join('')+'</div>';
+  h+='<p class="tiny" style="margin:6px 2px 0">'+(cf.club==='Putter'?'Putts optages ét ad gangen, så dette valg gælder ikke for putter.':(setN()>1?'Slå '+setN()+' sving i træk i ét klip, og stå stille et øjeblik i adresse før hvert sving. Jeg deler klippet i enkeltsving, analyserer hvert for sig og samler dem bagefter.':'Ét sving pr. video. Vælg 3, 5 eller 10 for at optage flere sving i samme klip.'))+'</p>';
   h+='<div class="grp">Optagelse</div><div class="chips">'+[[1,'Normal'],[4,'Slowmotion ×4'],[8,'Slowmotion ×8']].map(a=>'<button class="chip'+(cf.slowmo===a[0]?' on':'')+'" data-ga="slowmo" data-v="'+a[0]+'">'+a[1]+'</button>').join('')+'</div>';
   h+='<p class="tiny" style="margin:6px 2px 0">Vælg Slowmotion, hvis telefonen afspiller videoen langsommere end virkeligheden (fx 240 fps-klip). Valget huskes.</p></div>';
   h+='<label class="big" style="margin-bottom:8px">Optag video<input type="file" id="ga-rec" accept="video/*" capture="environment" hidden></label>';
   h+='<label class="big sec">Vælg video fra telefonen<input type="file" id="ga-pick" accept="video/*" hidden></label>';
-  h+='<details class="card" style="margin-top:10px"'+(cf.guideSeen?'':' open')+'><summary>Sådan optager du</summary><div class="tiny" style="line-height:1.5;color:var(--txt)">'+
-   '• Telefon på stativ eller i en taske, i hoftehøjde, ca. 3 m væk. Hele dig og køllen skal være i billedet hele svinget.<br>'+
-   '• <b>Bagfra:</b> kameraet bag dig på forlængelsen af mållinjen. <b>Forfra:</b> kameraet vinkelret på mållinjen, ud for bolden.<br>'+
-   '• Hold telefonen helt vandret og i ro. Ingen zoom.<br>'+
+  h+='<details class="card" style="margin-top:10px"'+(cf.guideSeen?'':' open')+'><summary>Sådan optager du</summary>'+camSketch()+'<div class="tiny" style="line-height:1.5;color:var(--txt)">'+
+   '• <b>Down the line:</b> kameraet bag dig på forlængelsen af linjen fra bolden mod target (A i tegningen). <b>Face on:</b> kameraet vinkelret på mållinjen, ud for bolden og vendt mod dig (B).<br>'+
+   '• Telefon på stativ eller i en taske, i hoftehøjde, ca. 3 m væk. Hele dig og køllen skal være i billedet hele svinget. Hold telefonen helt vandret og i ro. Ingen zoom.<br>'+
    '• Brug 60 fps eller helst slowmotion (120/240 fps). Godt lys og tætsiddende tøj.<br>'+
-   '• Start optagelsen før du stiller dig op, stå stille et sekund i adresse, og stop efter finish.<br>'+
-   '• Bolden skal være tydelig i billedet.</div><button class="chip" style="margin-top:8px" data-ga="guideseen">Forstået</button></details>';
+   '• <b>Ét slag eller et sæt:</b> Vælg "1" for ét sving pr. video. Vælg 3, 5 eller 10, hvis du vil slå flere sving i træk i samme klip. Stå stille et sekund i adresse før hvert sving og hold finish, til svinget er færdigt.<br>'+
+   '• Start optagelsen, før du stiller dig op, og stop efter sidste finish. Bolden skal være tydelig i billedet.</div><button class="chip" style="margin-top:8px" data-ga="guideseen">Forstået</button></details>';
   h+='<div id="ga-dash"></div>';
   h+='<div class="row2" style="margin-top:12px"><button class="big sec" data-ga="goto" data-v="goals">Mine mål</button><button class="big sec" data-ga="goto" data-v="settings">Indstillinger</button></div></div>';
   return h;
@@ -840,7 +921,7 @@ function viewHome(){
 function dashHTML(items){
   const cf=cfg(),ss=items.filter(x=>x.club===cf.club&&x.view===cf.view);
   const all=items.slice().reverse();
-  let h='<h2>Din udvikling · '+esc(cf.club)+' · '+(cf.view==='dtl'?'bagfra':'forfra')+'</h2>';
+  let h='<h2>Din udvikling · '+esc(cf.club)+' · '+VN(cf.view)+'</h2>';
   if(ss.length){
     const sc=ss.map(x=>x.R.score&&x.R.score.value).filter(fin),last=ss[ss.length-1];
     const best=sc.length?Math.max(...sc):null,avg=sc.length?sc.reduce((a,b)=>a+b,0)/sc.length:null;
@@ -849,7 +930,12 @@ function dashHTML(items){
   }else h+='<div class="card tiny">Ingen analyser for denne kølle og vinkel endnu.</div>';
   h+=rollDash(items)+corrHTML(items);
   if(all.length){
-    h+='<h2>Historik</h2><div class="card">'+all.slice(0,30).map(x=>'<div class="m" style="align-items:center"><span><b>'+esc(x.club)+'</b> · '+(x.view==='dtl'?'bagfra':'forfra')+'<br><span class="tiny">'+dstr(x.ts)+'</span></span><span style="display:flex;gap:6px;align-items:center"><b>'+(x.R.score&&fin(x.R.score.value)?x.R.score.value:'–')+'</b><button class="chip" data-ga="open" data-id="'+x.id+'">Åbn</button><button class="chip'+(st.cmp&&st.cmp.includes(x.id)?' on':'')+'" data-ga="cmp" data-id="'+x.id+'">Sammenlign</button><button class="chip" data-ga="del" data-id="'+x.id+'" aria-label="Slet">×</button></span></div>').join('')+'</div>';
+    const seen={},rowsH=[];
+    all.forEach(x=>{if(x.grp&&x.grp.id){if(seen[x.grp.id])return;seen[x.grp.id]=all.filter(y=>y.grp&&y.grp.id===x.grp.id);rowsH.push({set:seen[x.grp.id]})}else rowsH.push({one:x})});
+    h+='<h2>Historik</h2><div class="card">'+rowsH.slice(0,30).map(r=>{
+      if(r.set){const g=r.set,f=g[g.length-1],sc=g.map(y=>y.R.score&&y.R.score.value).filter(fin),av=sc.length?sc.reduce((p,q)=>p+q,0)/sc.length:null;
+        return '<div class="m" style="align-items:center"><span><b>Sæt · '+esc(f.club)+'</b> · '+VN(f.view)+'<br><span class="tiny">'+dstr(f.ts)+' · '+g.length+' sving</span></span><span style="display:flex;gap:6px;align-items:center"><b>'+(av==null?'–':f1(av,0))+'</b><button class="chip" data-ga="openset" data-gid="'+f.grp.id+'">Åbn</button><button class="chip" data-ga="delset" data-gid="'+f.grp.id+'" aria-label="Slet sættet">×</button></span></div>'}
+      const x=r.one;return ('<div class="m" style="align-items:center"><span><b>'+esc(x.club)+'</b> · '+VN(x.view)+'<br><span class="tiny">'+dstr(x.ts)+'</span></span><span style="display:flex;gap:6px;align-items:center"><b>'+(x.R.score&&fin(x.R.score.value)?x.R.score.value:'–')+'</b><button class="chip" data-ga="open" data-id="'+x.id+'">Åbn</button><button class="chip'+(st.cmp&&st.cmp.includes(x.id)?' on':'')+'" data-ga="cmp" data-id="'+x.id+'">Sammenlign</button><button class="chip" data-ga="del" data-id="'+x.id+'" aria-label="Slet">×</button></span></div>')}).join('')+'</div>';
     if(st.cmp&&st.cmp.length===2)h+='<button class="big" data-ga="docmp">Sammenlign de to valgte</button>';
   }
   return h;
@@ -861,7 +947,7 @@ function spark(v){
 }
 function viewBall(){
   const c=cur;
-  return '<div class="ga"><h1>Tryk på bolden</h1><p class="tiny" style="margin:0 2px 8px">Find et billede, hvor bolden er tydelig, og tryk på den. Analysen starter med det samme.</p><canvas id="ga-cv"></canvas><input type="range" id="ga-fr" min="0" max="1000" value="'+(st.frT||0)+'" style="margin-top:8px" aria-label="Find billede"><div id="ga-stat" class="tiny" style="margin-top:6px"></div><button class="big sec" style="margin-top:10px" data-ga="home">Annullér</button></div>';
+  return '<div class="ga"><h1>Tryk på bolden</h1><p class="tiny" style="margin:0 2px 8px">Find et billede, hvor bolden er tydelig, og tryk på den. '+(setMode()?'Det gælder bolden i første sving. Analysen af alle '+setN()+' sving starter med det samme.':'Analysen starter med det samme.')+'</p><canvas id="ga-cv"></canvas><input type="range" id="ga-fr" min="0" max="1000" value="'+(st.frT||0)+'" style="margin-top:8px" aria-label="Find billede"><div id="ga-stat" class="tiny" style="margin-top:6px"></div><button class="big sec" style="margin-top:10px" data-ga="home">Annullér</button></div>';
 }
 function viewBusy(){return '<div class="ga"><h1>Analyserer</h1><div class="card"><div class="bar"><i id="ga-pb"></i></div><div id="ga-pt" class="tiny" style="margin-top:8px">Starter…</div></div><button class="big sec" data-ga="cancel">Afbryd</button></div>'}
 function viewError(){return '<div class="ga"><h1>Det gik galt</h1><div class="card err"><div>'+esc(st.err||'Ukendt fejl')+'</div></div><button class="big" data-ga="home">Tilbage</button></div>'}
@@ -879,7 +965,7 @@ function metricsHTML(R){
 }
 function resultHTML(it,live){
   const R=it.R;let h='';
-  h+='<div class="card"><div class="row2" style="align-items:center"><div><div class="score">'+(R.score&&fin(R.score.value)?R.score.value:'–')+'</div><div class="tiny">Score 0–100 · '+esc(it.club)+' · '+(it.view==='dtl'?'bagfra':'forfra')+'</div></div><div class="tiny" style="line-height:1.6">'+(R.times?'Baglæns '+f1(R.times.backswing,2)+' s<br>Nedsving '+f1(R.times.downswing,2)+' s<br>':'')+'Billedfrekvens ca. '+Math.round(R.fps)+' fps</div></div></div>';
+  h+='<div class="card"><div class="row2" style="align-items:center"><div><div class="score">'+(R.score&&fin(R.score.value)?R.score.value:'–')+'</div><div class="tiny">Score 0–100 · '+esc(it.club)+' · '+VN(it.view)+'</div></div><div class="tiny" style="line-height:1.6">'+(R.times?'Baglæns '+f1(R.times.backswing,2)+' s<br>Nedsving '+f1(R.times.downswing,2)+' s<br>':'')+'Billedfrekvens ca. '+Math.round(R.fps)+' fps</div></div></div>';
   (R.checks||[]).forEach(k=>{h+='<div class="card err tiny" style="color:var(--txt)">'+esc(k.text)+'</div>'});
   if(R.slowmoSuspect)h+='<div class="card err tiny" style="color:var(--txt)">Nedsvinget ser meget langsomt ud. Er videoen optaget i slowmotion? Vælg i så fald Slowmotion på startsiden og analysér igen.</div>';
   h+='<h2>Dagens råd</h2><div class="card"><b>'+esc(R.advice.main)+'</b>'+(R.advice.more&&R.advice.more.length?'<div class="tiny" style="margin-top:8px;color:var(--txt)">'+R.advice.more.map(a=>'• '+esc(a)).join('<br>')+'</div>':'')+'</div>';
@@ -903,7 +989,7 @@ function viewResult(){
   h+='<div class="tiny" style="margin:0 2px 8px">Træk i markørerne på tidslinjen, hvis en fase er forkert. Målingerne regnes om med det samme.</div>';
   h+='<div id="ga-res">'+resultHTML(it,true)+'</div>';
   if(cfg().debug)h+='<details class="card" open><summary>Fejlsøgning</summary><input type="range" id="ga-dbgr" min="0" max="'+(cur.ana.S.N-1)+'" value="0"><div id="ga-dbg" class="tiny" style="font-family:monospace;white-space:pre"></div></details>';
-  h+='<div class="row2" style="margin-top:10px">'+(cur.saved?'<button class="big sec" data-ga="home">Færdig</button>':'<button class="big" data-ga="save">Gem analyse</button><button class="big sec" data-ga="home">Kassér</button>')+'</div>';
+  h+='<div class="row2" style="margin-top:10px">'+(st.fromSet?'<button class="big" data-ga="backset">Tilbage til sættet</button>':(cur.saved?'<button class="big sec" data-ga="home">Færdig</button>':'<button class="big" data-ga="save">Gem analyse</button><button class="big sec" data-ga="home">Kassér</button>'))+'</div>';
   h+='<button class="big sec" style="margin-top:8px" data-ga="savevid">Gem video med overlay (.webm)</button><div id="ga-vst" class="tiny" style="margin-top:6px"></div></div>';
   return h;
 }
@@ -938,16 +1024,17 @@ function viewCompare(){
     if(ia||ib)h+='<div class="tiny" style="margin:8px 2px 2px">'+PH_NAMES[k]+'</div><div class="row2">'+(ia?'<img src="'+ia.img+'" style="width:100%;border-radius:10px" alt="A">':'<div></div>')+(ib?'<img src="'+ib.img+'" style="width:100%;border-radius:10px" alt="B">':'<div></div>')+'</div>';
   });
   h+='<h2>Tal</h2><div class="card"><table><tr><th></th><th>A</th><th>B</th></tr>'+ids.map(k=>row(k,a.R.metrics.find(m=>m.id===k).label)).join('')+'</table></div>';
-  if(a.video&&b.video)h+='<button class="big" data-ga="syncplay">Afspil begge synkroniseret på impact</button><div class="row2" style="margin-top:8px"><video id="ga-va" playsinline muted style="width:100%;border-radius:10px"></video><video id="ga-vb" playsinline muted style="width:100%;border-radius:10px"></video></div>';
-  else h+='<p class="tiny">Synkron afspilning kræver, at begge analyser er gemt med video (Indstillinger → Behold videoen).</p>';
-  h+='<button class="big sec" style="margin-top:10px" data-ga="home">Tilbage</button></div>';
+  if((a.clip||a.video)&&(b.clip||b.video))h+='<button class="big" data-ga="syncplay">Afspil begge synkroniseret på impact</button><div class="row2" style="margin-top:8px"><video id="ga-va" playsinline muted style="width:100%;border-radius:10px"></video><video id="ga-vb" playsinline muted style="width:100%;border-radius:10px"></video></div>';
+  else h+='<p class="tiny">Synkron afspilning kræver, at begge analyser er gemt med video eller klip (sæt gemmes altid med klip; ellers Indstillinger → Behold videoen).</p>';
+  h+='<button class="big sec" style="margin-top:10px" data-ga="'+(st.ret==='set'?'backset':'home')+'">Tilbage</button></div>';
   return h;
 }
 function viewItem(){
   const it=st.item;
-  let h='<div class="ga"><h1>'+esc(it.club)+' · '+(it.view==='dtl'?'bagfra':'forfra')+'</h1><div class="tiny" style="margin:0 2px 8px">'+dstr(it.ts)+'</div>';
+  let h='<div class="ga"><h1>'+esc(it.club)+' · '+VN(it.view)+'</h1><div class="tiny" style="margin:0 2px 8px">'+dstr(it.ts)+'</div>';
   if(it.thumbs&&it.thumbs.length)h+='<div class="thumbs">'+it.thumbs.map(t=>'<img src="'+t.img+'" alt="'+t.k+'">').join('')+'</div><div class="tiny" style="margin:4px 2px 8px">'+it.thumbs.map(t=>t.k).join(' · ')+'</div>';
-  h+=resultHTML(it,false)+trackerCard(it)+'<button class="big sec" data-ga="home">Tilbage</button></div>';
+  if(it.clip)h+='<video id="ga-clip" controls playsinline loop style="width:100%;max-height:60vh;border-radius:12px;margin-bottom:8px;background:#000"></video><button class="chip" style="margin-bottom:10px" data-ga="shareone" data-id="'+it.id+'">Gem klippet i Fotos / del</button>';
+  h+=resultHTML(it,false)+trackerCard(it)+'<button class="big sec" data-ga="'+(st.ret==='set'?'backset':'home')+'">Tilbage</button></div>';
   return h;
 }
 /* ---------- skærm-styring ---------- */
@@ -956,7 +1043,7 @@ async function paint(){
   if(!rootEl)return;
   const sc=st.screen;
   let h;
-  if(sc==='home')h=viewHome();else if(sc==='ball')h=viewBall();else if(sc==='busy')h=viewBusy();else if(sc==='result')h=viewResult();else if(sc==='goals')h=viewGoals();else if(sc==='settings')h=viewSettings();else if(sc==='compare')h=viewCompare();else if(sc==='item')h=viewItem();else if(sc==='error')h=viewError();else h=viewHome();
+  if(sc==='home')h=viewHome();else if(sc==='ball')h=viewBall();else if(sc==='busy')h=viewBusy();else if(sc==='result')h=viewResult();else if(sc==='goals')h=viewGoals();else if(sc==='settings')h=viewSettings();else if(sc==='compare')h=viewCompare();else if(sc==='item')h=viewItem();else if(sc==='set')h=viewSet();else if(sc==='error')h=viewError();else h=viewHome();
   rootEl.innerHTML=h;
   if(st._last!==sc){window.scrollTo(0,0);st._last=sc}
   if(sc==='home'){
@@ -967,6 +1054,7 @@ async function paint(){
   if(sc==='ball')paintBall();
   if(sc==='result')initResult();
   if(sc==='compare')initCompare();
+  if(sc==='item'){const vi=rootEl.querySelector('#ga-clip');if(vi&&st.item&&st.item.clip)vi.src=URL.createObjectURL(st.item.clip)}
   if(sc==='item'&&0){}
 }
 async function startFile(file){
@@ -1001,7 +1089,7 @@ async function paintBall(){
   const advance=async()=>{
     if(needTarget()){stat.textContent='Tryk nu på hullet (eller det sted, du sigter mod).';return}
     if(cfg().markClub&&c.clicks.length<2){stat.textContent=c.clicks.length?'Tryk nu på køllehovedet.':'Tryk på grebet øverst på køllen og derefter på køllehovedet.';return}
-    await runAll();
+    await(setMode()?runSet():runAll());
   };
   cv.onpointerdown=async ev=>{
     const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*cv.width,y=(ev.clientY-r.top)/r.height*cv.height;
@@ -1053,6 +1141,180 @@ async function runAll(){
     st.err=(e&&e.message)||String(e);if(/import|fetch|network|Failed/i.test(st.err))st.err='Analysemotoren kunne ikke hentes. Første gang kræver den internet (ca. 20 MB). '+st.err;
     st.screen='error';paint();
   }
+}
+
+/* ---------- sæt: flere sving i ét klip ---------- */
+async function scanRange(c,prov,t0,t1,step,cb){
+  const fps=c.fps,frames=[],n=Math.max(1,Math.floor((t1-t0)*fps/step));
+  for(let k=0;k<n;k++){
+    if(c.cancel)throw new Error('Afbrudt');
+    const t=t0+(k*step+0.5)/fps;
+    await seek(c.v,t);
+    let lm=null;
+    try{lm=await prov.detect(t,c.W,c.H)}catch(e){throw new Error('Analysemotoren fejlede: '+(e.message||e))}
+    frames.push({t,lm});
+    if(k%4===0){cb&&cb(k,n);await new Promise(r=>setTimeout(r,0))}
+  }
+  return frames;
+}
+function makeItem(c,grp){
+  const R=c.ana.R;
+  return{id:uid(),ts:Date.now(),date:host.today(),club:c.club,view:c.view,handed:cfg().handed,R:trimR(R),thumbs:c.thumbs,impactT:c.frames[R.phases.P7]&&c.frames[R.phases.P7].t,ball:c.ball&&{x:c.ball.x,y:c.ball.y,dPx:c.ball.dPx||0},fps:c.fps,slowmo:c.slowmo,roll:null,rollErr:null,tracker:{},grp:grp||null};
+}
+async function runSet(){
+  const c=cur,K=setN();
+  try{
+    st.screen='busy';paint();await new Promise(r=>setTimeout(r,30));
+    c.cancel=false;
+    const W=c.W,H=c.H,fps=c.fps,dur=c.v.duration;
+    const prov=await poseProvider(c.v,cfg().model,m=>setProg(0,m));
+    let cs=Math.max(1,Math.round(fps/10));while(Math.floor(dur*fps/cs)>1200)cs++;
+    const nC=Math.max(8,Math.floor(dur*fps/cs)),coarse=[];
+    for(let k=0;k<nC;k++){
+      if(c.cancel)throw new Error('Afbrudt');
+      const t=(k*cs+0.5)/fps;await seek(c.v,t);
+      let lm=null;try{lm=await prov.detect(t,W,H)}catch(e){throw new Error('Analysemotoren fejlede: '+(e.message||e))}
+      coarse.push({t,lm});
+      if(k%4===0){setProg(0.2*(k+1)/nC,'Finder sving i klippet · billede '+(k+1)+' af '+nC);await new Promise(r=>setTimeout(r,0))}
+    }
+    const sg=gaSegment(coarse,{K,slowmo:c.slowmo,H,W,handed:cfg().handed,dur});
+    if(!sg.ok){st.err=(sg.reason||'Ukendt fejl')+' Tjek, at hele kroppen er i billedet, og at du står stille i adresse før hvert sving.';st.screen='error';paint();return}
+    const gid=uid(),subs=[],failed=[],m=sg.segs.length;
+    for(let i=0;i<m;i++){
+      const sgm=sg.segs[i];
+      const total=Math.floor((sgm.t1-sgm.t0)*fps);let step=fps>=200?2:1;while(total/step>700)step++;
+      const frames=await scanRange(c,prov,sgm.t0,sgm.t1,step,(k,n)=>setProg(0.2+0.8*(i+k/n)/m,'Sving '+(i+1)+' af '+m+' · billede '+(k+1)+' af '+n));
+      const sub=Object.assign({},c,{frames,step,gi:i,seg:sgm,saved:false,roll:null,optRoll:null,rollNote:null});
+      sub.opt=optsFor(sub);
+      sub.ana=gaAnalyse(frames,sub.opt);
+      if(sub.ana.R.error){failed.push({i:i+1,reason:sub.ana.R.error,t0:sgm.t0});continue}
+      sub.thumbs=await keyframes(sub);
+      sub.item=makeItem(sub,{id:gid,i:i+1,n:K});
+      subs.push(sub);
+    }
+    if(!subs.length){st.err='Ingen af de '+m+' sving kunne analyseres. '+(failed[0]?failed[0].reason:'')+' Tjek, at hele kroppen er i billedet, og at du står stille et øjeblik før hvert sving.';st.screen='error';paint();return}
+    st.setSubs=subs;st.setItems=subs.map(x=>x.item);st.setFailed=failed;st.setInfo={wanted:K,found:sg.found};st.setLive=true;st.setSaved=false;st.fromSet=false;st.ret=null;
+    st.fl=st.fl||{skel:true,nums:false,head:true,hip:true,back:true,plane:true,path:true,roll:true};st.rate=st.rate||1;
+    st.screen='set';paint();
+  }catch(e){
+    if(e&&e.message==='Afbrudt'){st.screen='home';paint();return}
+    st.err=(e&&e.message)||String(e);if(/import|fetch|network|Failed/i.test(st.err))st.err='Analysemotoren kunne ikke hentes. Første gang kræver den internet (ca. 20 MB). '+st.err;
+    st.screen='error';paint();
+  }
+}
+/* beskæring: kasse omkring kroppen gennem hele svinget, i videoens billedformat, så svinget fylder billedet */
+function cropBox(c){
+  const S=c.ana.S,ph=c.ana.R.phases,W=c.W,H=c.H;
+  const lo=Math.max(0,ph.P1-2),hi=Math.min(S.N-1,ph.P10+4);
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(let i=lo;i<=hi;i++)for(let k=0;k<33;k++){const x=S.X[k][i],y=S.Y[k][i];if(!fin(x)||!fin(y))continue;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(!isFinite(x0))return{x:0,y:0,w:W,h:H};
+  const w0=x1-x0,h0=y1-y0;
+  x0-=0.30*w0;x1+=0.30*w0;y0-=0.25*h0;y1+=0.08*h0;
+  let w=x1-x0,h=y1-y0;const ar=W/H;
+  if(w/h>ar)h=w/ar;else w=h*ar;
+  w=Math.max(w,0.3*W);h=w/ar;
+  if(w>=W||h>=H)return{x:0,y:0,w:W,h:H};
+  let x=(x0+x1)/2-w/2,y=(y0+y1)/2-h/2;
+  x=Math.max(0,Math.min(W-w,x));y=Math.max(0,Math.min(H-h,y));
+  return{x,y,w,h};
+}
+function clipMime(){
+  if(!window.MediaRecorder)return null;
+  for(const m of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;
+  return null;
+}
+/* gengiv ét sving som egen video: beskåret, kun fra adresse til finish, evt. med analysen tegnet på */
+async function renderClip(c,withOverlay,onP){
+  const mime=clipMime();if(!mime)throw new Error('Browseren kan ikke optage video.');
+  const box=cropBox(c),ph=c.ana.R.phases,slow=c.slowmo>1?c.slowmo:1;
+  const outW=Math.min(720,Math.round(box.w)),sc=outW/box.w,outH=Math.round(box.h*sc);
+  const cv=document.createElement('canvas');cv.width=outW;cv.height=outH;const x=cv.getContext('2d');
+  const t0=Math.max(c.seg.t0,c.frames[ph.P1].t-0.4*slow),t1=Math.min(c.seg.t1,c.frames[Math.min(c.frames.length-1,ph.P10)].t+0.6*slow);
+  const stream=cv.captureStream(30),rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3e6}),parts=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+  const done=new Promise(r=>{rec.onstop=r});
+  const v=c.v,fl={skel:true,nums:false,head:true,hip:true,back:true,plane:true,path:true,roll:false};
+  const draw=()=>{
+    x.drawImage(v,box.x,box.y,box.w,box.h,0,0,outW,outH);
+    if(withOverlay){x.save();x.translate(-box.x*sc,-box.y*sc);try{drawOverlay(x,sc,c,frameAt(c,v.currentTime),fl)}catch(e){}x.restore()}
+  };
+  await seek(v,t0);draw();
+  rec.start();v.playbackRate=1;await v.play();
+  await new Promise(res=>{const lp=()=>{if(c.cancel){res();return}draw();onP&&onP((v.currentTime-t0)/(t1-t0));if(v.ended||v.currentTime>=t1)res();else requestAnimationFrame(lp)};lp()});
+  v.pause();rec.stop();await done;
+  const type=mime.indexOf('mp4')>=0?'video/mp4':'video/webm';
+  return{blob:new Blob(parts,{type}),type,impact:Math.max(0,c.frames[ph.P7].t-t0),dur:t1-t0};
+}
+async function saveSet(withOverlay){
+  const subs=st.setSubs||[];if(!subs.length)return;
+  st.setBusy='Gemmer sættet…';paint();
+  let clipErr=null;
+  try{
+    for(let i=0;i<subs.length;i++){
+      const sub=subs[i],it=sub.item;
+      try{
+        st.setBusy='Laver klip '+(i+1)+' af '+subs.length+'…';paint();
+        const r=await renderClip(sub,withOverlay,null);
+        it.clip=r.blob;it.clipType=r.type;it.clipImpact=r.impact;
+      }catch(e){clipErr=(e&&e.message)||String(e)}
+      await dbPut(it);sub.saved=true;
+    }
+    st.setSaved=true;st.setClipErr=clipErr;
+  }catch(e){console.error('GA saveSet',e);alert('Kunne ikke gemme sættet: '+((e&&e.message)||e))}
+  st.setBusy=null;paint();
+}
+function clipName(it){return 'golf-'+(it.date||'')+'-'+String(it.club).replace(/[^A-Za-z0-9]+/g,'')+'-sving'+(it.grp?it.grp.i:1)+(it.clipType==='video/mp4'?'.mp4':'.webm')}
+async function shareClips(items){
+  const withClip=items.filter(x=>x.clip);if(!withClip.length)return;
+  const files=withClip.map(x=>new File([x.clip],clipName(x),{type:x.clipType||x.clip.type||'video/webm'}));
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Golfsving'});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,600))}
+  st.shareNote='Klippene er hentet som filer i Overførsler på telefonen.';paint();
+}
+/* ---------- sæt: samlet visning ---------- */
+function viewSet(){
+  const items=st.setItems||[];if(!items.length)return viewHome();
+  const first=items[0],SS=gaSetStats(items),live=!!st.setLive,n=items.length;
+  const wanted=(first.grp&&first.grp.n)||n;
+  let h='<div class="ga"><h1>Sæt · '+esc(first.club)+'</h1><div class="tiny" style="margin:0 2px 8px">'+VN(first.view)+' · '+dstr(first.ts)+' · '+n+' sving analyseret'+(wanted>n?' (af '+wanted+' valgt)':'')+'</div>';
+  if(live&&st.setInfo&&st.setInfo.found<st.setInfo.wanted)h+='<div class="card err tiny" style="color:var(--txt)">Jeg fandt kun '+st.setInfo.found+' af de '+st.setInfo.wanted+' sving, du valgte. Hvis du slog flere, så sørg for at stå helt stille et øjeblik før hvert sving.</div>';
+  (live&&st.setFailed||[]).forEach(f=>{h+='<div class="card err tiny" style="color:var(--txt)">Sving '+f.i+' kunne ikke analyseres: '+esc(f.reason)+'</div>'});
+  const sdTxt=fin(SS.sdScore)?' · spredning ±'+f1(SS.sdScore,0):'';
+  h+='<div class="card"><div class="row2" style="align-items:center"><div><div class="score">'+(fin(SS.avgScore)?f1(SS.avgScore,0):'–')+'</div><div class="tiny">Gns. score'+sdTxt+'</div></div><div class="tiny" style="line-height:1.7">'+(SS.best>=0?'Bedste: <b>sving '+SS.used[SS.best].grp.i+'</b> ('+SS.scores[SS.best]+')<br>':'')+(SS.worst>=0&&SS.worst!==SS.best?'Svageste: <b>sving '+SS.used[SS.worst].grp.i+'</b> ('+SS.scores[SS.worst]+')':'')+'</div></div>'+spark(SS.scores.filter(fin))+'</div>';
+  if(SS.advice)h+='<h2>Råd ud fra gennemsnittet</h2><div class="card"><b>'+esc(SS.advice.main)+'</b>'+(SS.advice.more&&SS.advice.more.length?'<div class="tiny" style="margin-top:8px;color:var(--txt)">'+SS.advice.more.map(a=>'• '+esc(a)).join('<br>')+'</div>':'')+'</div>';
+  if(SS.unstable.length){
+    h+='<h2>Konsistens</h2><div class="card tiny" style="color:var(--txt);line-height:1.7">';
+    SS.unstable.forEach(r=>{h+='• <b>Varierer mest:</b> '+esc(r.label)+' (±'+f1(r.sd,Math.abs(r.sd)<10?1:0)+' '+esc(r.unit)+(r.inTol!=null?', inden for målet i '+r.inTol+' af '+r.n+' sving':'')+')<br>'});
+    SS.stable.forEach(r=>{h+='• <b>Mest stabil:</b> '+esc(r.label)+' (±'+f1(r.sd,Math.abs(r.sd)<10?1:0)+' '+esc(r.unit)+')<br>'});
+    h+='</div>';
+  }
+  h+='<h2>Sving for sving</h2><div class="card">';
+  items.forEach((it,i)=>{
+    const t7=(it.thumbs||[]).find(t=>t.k==='P7'),tm=(it.R.metrics||[]).find(m=>m.id==='tempo'),sc=it.R.score&&fin(it.R.score.value)?it.R.score.value:'–';
+    h+='<div class="m" style="align-items:center"><span style="display:flex;gap:10px;align-items:center">'+(t7?'<img src="'+t7.img+'" alt="" style="width:56px;border-radius:8px">':'')+'<span><b>Sving '+(it.grp?it.grp.i:i+1)+'</b><br><span class="tiny">'+(tm&&fin(tm.value)?'tempo '+f1(tm.value)+':1':'')+(it.clip?' · klip gemt':'')+'</span></span></span><span style="display:flex;gap:8px;align-items:center"><b>'+sc+'</b><button class="chip" data-ga="'+(live?'setopen':'open')+'" data-i="'+i+'" data-id="'+it.id+'">Åbn</button></span></div>';
+  });
+  h+='</div>';
+  h+='<details class="card" open><summary>Tal pr. sving</summary><div style="overflow-x:auto"><table><tr><th>Måling</th>'+SS.used.map(x=>'<th>'+(x.grp?x.grp.i:'')+'</th>').join('')+'<th>Gns.</th><th>±</th></tr>';
+  SS.rows.forEach(r=>{
+    const d=v=>v==null?'–':f1(v,Math.abs(v)<10?1:0);
+    h+='<tr><td>'+esc(r.label)+'</td>'+r.vals.map(v=>'<td>'+d(v)+'</td>').join('')+'<td class="'+r.status+'"><b>'+d(r.mean)+'</b></td><td>'+(r.sd==null?'–':d(r.sd))+'</td></tr>';
+  });
+  h+='</table></div><div class="tiny" style="margin-top:6px">Gns. er grøn, når gennemsnittet er inden for dit mål. ± er spredningen mellem svingene. Tal markeret med ca. i enkeltanalyserne er skøn ud fra 2D-video.</div></details>';
+  if(SS.best>=0&&SS.worst>=0&&SS.best!==SS.worst)h+='<button class="big sec" style="margin-bottom:8px" data-ga="cmpbw">Sammenlign bedste og svageste sving</button>';
+  if(st.setBusy)h+='<div class="card"><div class="tiny">'+esc(st.setBusy)+'</div></div>';
+  else if(live&&!st.setSaved){
+    h+='<div class="chips" style="margin-bottom:8px"><button class="chip'+(st.clipOv!==false?' on':'')+'" data-ga="clipov">Tegn analysen i klippene</button></div><div class="tiny" style="margin:0 2px 8px">Hvert sving gemmes som eget klip, beskåret så du fylder billedet, sammen med analysen.</div>';
+    h+='<div class="row2"><button class="big" data-ga="saveset">Gem sættet</button><button class="big sec" data-ga="discardset">Kassér</button></div>';
+  }else{
+    if(items.some(x=>x.clip))h+='<button class="big" style="margin-bottom:8px" data-ga="shareclips">Gem klippene i Fotos / del</button><div class="tiny" style="margin:0 2px 8px">'+(st.shareNote?esc(st.shareNote)+' ':'')+'Vælg Fotos, Galleri eller Google Fotos i delingsmenuen. Kan telefonen ikke dele, hentes klippene i stedet som filer i Overførsler.</div>';
+    if(st.setClipErr)h+='<div class="card err tiny" style="color:var(--txt)">Analysen er gemt, men klippene kunne ikke laves: '+esc(st.setClipErr)+'</div>';
+    h+='<button class="big sec" data-ga="home">Færdig</button>';
+  }
+  h+='</div>';
+  return h;
 }
 function trimR(R){
   const o=JSON.parse(JSON.stringify(R,(k,v)=>typeof v==='number'&&!isFinite(v)?null:v));
@@ -1167,14 +1429,15 @@ async function saveItem(){
   }catch(e){console.error('GA save',e&&e.name,e&&e.message);alert('Kunne ikke gemme analysen: '+((e&&e.message)||e))}
 }
 async function initCompare(){
-  const a=st.A,b=st.B;if(!a.video||!b.video)return;
+  const a=st.A,b=st.B;if(!(a.clip||a.video)||!(b.clip||b.video))return;
   const va=document.getElementById('ga-va'),vb=document.getElementById('ga-vb');
-  va.src=URL.createObjectURL(a.video);vb.src=URL.createObjectURL(b.video);
+  va.src=URL.createObjectURL(a.clip||a.video);vb.src=URL.createObjectURL(b.clip||b.video);
 }
 async function syncPlay(){
   const va=document.getElementById('ga-va'),vb=document.getElementById('ga-vb'),a=st.A,b=st.B;
   const pre=1.0;
-  va.currentTime=Math.max(0,(a.impactT||1)-pre);vb.currentTime=Math.max(0,(b.impactT||1)-pre);
+  const ia=a.clip?(a.clipImpact||1):(a.impactT||1),ib=b.clip?(b.clipImpact||1):(b.impactT||1);
+  va.currentTime=Math.max(0,ia-pre);vb.currentTime=Math.max(0,ib-pre);
   await new Promise(r=>setTimeout(r,300));
   va.playbackRate=vb.playbackRate=0.5;va.play();vb.play();
 }
@@ -1185,7 +1448,18 @@ const ACT={
   slowmo(el){cfg().slowmo=+el.dataset.v;host.save();paint()},
   guideseen(){cfg().guideSeen=true;host.save();paint()},
   goto(el){show(el.dataset.v)},
-  home(){cleanup();st.screen='home';st.cmp=null;paint()},
+  home(){if(st.playing)play(false);cleanup();st.screen='home';st.cmp=null;st.setItems=null;st.setSubs=null;st.setFailed=null;st.setLive=false;st.ret=null;st.fromSet=false;st.shareNote=null;st.setClipErr=null;paint()},
+  setn(el){cfg().setN=+el.dataset.v;host.save();paint()},
+  setopen(el){const sub=(st.setSubs||[])[+el.dataset.i];if(!sub)return;cur=sub;st.fromSet=true;st.idx=sub.ana.R.phases.P1;st.playing=false;show('result')},
+  backset(){if(st.playing)play(false);st.fromSet=false;st.ret=null;show('set')},
+  clipov(){st.clipOv=st.clipOv===false;paint()},
+  saveset(){saveSet(st.clipOv!==false)},
+  discardset(){if(confirm('Kassér hele sættet uden at gemme?'))ACT.home()},
+  shareclips(){shareClips(st.setItems||[])},
+  shareone(el){const it=st.item&&st.item.id===el.dataset.id?st.item:(listCache||[]).find(x=>x.id===el.dataset.id);if(it)shareClips([it])},
+  openset(el){const g=(listCache||[]).filter(x=>x.grp&&x.grp.id===el.dataset.gid).sort((a,b)=>a.grp.i-b.grp.i);if(!g.length)return;st.setItems=g;st.setSubs=null;st.setLive=false;st.setSaved=true;st.setInfo=null;st.setFailed=null;st.ret=null;show('set')},
+  async delset(el){if(!confirm('Slet hele sættet?'))return;const g=(listCache||[]).filter(x=>x.grp&&x.grp.id===el.dataset.gid);for(const x of g)await dbDel(x.id);paint()},
+  cmpbw(){const SS=gaSetStats(st.setItems||[]);if(SS.best<0||SS.worst<0)return;st.A=SS.used[SS.best];st.B=SS.used[SS.worst];st.ret='set';show('compare')},
   cancel(){if(cur)cur.cancel=true},
   handed(el){cfg().handed=el.dataset.v;host.save();paint()},
   model(el){cfg().model=el.dataset.v;host.save();paint()},
@@ -1197,10 +1471,10 @@ const ACT={
   fl(el){st.fl[el.dataset.v]=!st.fl[el.dataset.v];const k=el.dataset.v;el.classList.toggle('on',st.fl[k]);drawFrame()},
   save(){saveItem()},
   savevid(){saveVideo()},
-  async open(el){const it=(listCache||[]).find(x=>x.id===el.dataset.id);if(it){st.item=it;show('item')}},
+  async open(el){const it=(listCache||[]).find(x=>x.id===el.dataset.id)||(st.setItems||[]).find(x=>x.id===el.dataset.id);if(it){st.ret=st.screen==='set'?'set':null;st.item=it;show('item')}},
   async del(el){if(confirm('Slet denne analyse?')){await dbDel(el.dataset.id);paint()}},
   cmp(el){st.cmp=st.cmp||[];const id=el.dataset.id,i=st.cmp.indexOf(id);if(i>=0)st.cmp.splice(i,1);else{st.cmp.push(id);if(st.cmp.length>2)st.cmp.shift()}const d=rootEl.querySelector('#ga-dash');if(d)d.innerHTML=dashHTML(listCache)},
-  docmp(){st.A=listCache.find(x=>x.id===st.cmp[0]);st.B=listCache.find(x=>x.id===st.cmp[1]);if(st.A&&st.B)show('compare')},
+  docmp(){st.ret=null;st.A=listCache.find(x=>x.id===st.cmp[0]);st.B=listCache.find(x=>x.id===st.cmp[1]);if(st.A&&st.B)show('compare')},
   syncplay(){syncPlay()}
 };
 function onClick(e){const el=e.target.closest('[data-ga]');if(el&&rootEl&&rootEl.contains(el)&&ACT[el.dataset.ga])ACT[el.dataset.ga](el)}
@@ -1226,10 +1500,11 @@ function mount(el,h){
   host=h;rootEl=el;css();
   if(!wired){document.addEventListener('click',onClick);document.addEventListener('change',onChange);document.addEventListener('keydown',onKey);wired=true}
   if(['result','ball'].includes(st.screen)&&!cur)st.screen='home';
+  if(st.screen==='set'&&!(st.setItems&&st.setItems.length))st.screen='home';
   paint();
 }
 /* ---------- backup ---------- */
-function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo,roll:it.roll||null,rollErr:it.rollErr||null,tracker:it.tracker||{}}}
+function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo,roll:it.roll||null,rollErr:it.rollErr||null,tracker:it.tracker||{},grp:it.grp||null}}
 async function exportAll(){try{return (await dbAll()).map(stripForExport)}catch(e){return[]}}
 function cleanItem(x){
   const okS=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -1239,7 +1514,7 @@ function cleanItem(x){
   const th=Array.isArray(x.thumbs)?x.thumbs.filter(t=>t&&okS(t.k,4)&&typeof t.img==='string'&&t.img.indexOf('data:image/jpeg;base64,')===0&&t.img.length<200000).slice(0,4):[];
   const ms=R.metrics.filter(m=>m&&okS(m.id,30)&&okS(m.label,120)&&okS(m.unit,10)&&['ok','warn','na','info'].includes(m.status)&&(m.value===null||fin(m.value))).map(m=>({id:m.id,label:m.label,unit:m.unit,value:m.value,status:m.status,tol:m.tol&&fin(m.tol.min)&&fin(m.tol.max)?{min:m.tol.min,max:m.tol.max}:null,approx:!!m.approx,explain:okS(m.explain,400)?m.explain:''}));
   const out=JSON.parse(JSON.stringify(R));out.metrics=ms;
-  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1,roll:x.roll&&fin(x.roll.dev)?{dev:x.roll.dev,side:x.roll.dev>0?'højre':'venstre',kmh:fin(x.roll.kmh)?x.roll.kmh:null,n:fin(x.roll.n)?x.roll.n:0}:null,rollErr:okS(x.rollErr,300)?x.rollErr:null,tracker:cleanTr(x.tracker)};
+  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1,roll:x.roll&&fin(x.roll.dev)?{dev:x.roll.dev,side:x.roll.dev>0?'højre':'venstre',kmh:fin(x.roll.kmh)?x.roll.kmh:null,n:fin(x.roll.n)?x.roll.n:0}:null,rollErr:okS(x.rollErr,300)?x.rollErr:null,tracker:cleanTr(x.tracker),grp:x.grp&&okS(x.grp.id,40)&&fin(x.grp.i)&&fin(x.grp.n)&&x.grp.i>=1&&x.grp.i<=20&&x.grp.n>=1&&x.grp.n<=20?{id:x.grp.id,i:x.grp.i|0,n:x.grp.n|0}:null};
 }
 function cleanTr(t){const o={};if(t&&typeof t==='object')TR_KEYS.forEach(k=>{if(fin(t[k])&&Math.abs(t[k])<5000)o[k]=t[k]});return o}
 async function importAll(arr){
