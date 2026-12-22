@@ -426,7 +426,7 @@ function gaMeasure(S,ph,opt,tol,R,sd){
     if(r<0.8||r>1.25)R.checks.push({level:'warn',text:'Boldens størrelse og din højde giver forskellig skala ('+(r>1?'+':'')+Math.round((r-1)*100)+' %). Tjek, at du trykkede på bolden, og at hele kroppen er i billedet.'});
   }
   R.score=gaScore(R,tol,view,putt);
-  R.advice=gaAdvice(R,tol,putt);
+  R.advice=gaAdvice(R,tol,putt,R.score);
   return R;
 }
 /* ---------- score og råd ---------- */
@@ -444,15 +444,17 @@ function gaScore(R,tol,view,putt){
     const f=gaFrac(m,tol);if(f==null){rub.push({id:m.id,label:m.label,weight:w,points:null});return}
     rub.push({id:m.id,label:m.label,weight:w,points:Math.round(w*f*10)/10,frac:f});wsum+=w;psum+=w*f;
   });
-  return{value:wsum?Math.round(100*psum/wsum):null,rubric:rub,covered:wsum};
+  const tot=Object.keys(W).reduce((t,k)=>t+W[k],0),cov=tot?wsum/tot:0;
+  /* Metode v2: score vises kun, når mindst 40 % af vægten kunne måles. Under 70 % er den foreløbig. */
+  return{value:(wsum&&cov>=0.4)?Math.round(100*psum/wsum):null,rubric:rub,covered:wsum,total:tot,coverage:Math.round(cov*100)/100,limited:cov<0.4,prelim:cov>=0.4&&cov<0.7,method:2};
 }
 const GA_ADV={
- tempo:m=>m.value>3.6?'Nedsvinget er kort i forhold til baglæns ('+m.value.toFixed(1)+':1). Start nedsvinget lidt roligere, og lad baglæns slaget være lidt hurtigere.':'Baglæns slaget er kort i forhold til nedsvinget ('+m.value.toFixed(1)+':1). Brug lidt længere tid på baglæns slag, og lad nedsvinget følge med.',
- earlyExt:m=>'Hold bagdelen på linjen: hoften går ca. '+Math.abs(m.value).toFixed(0)+' cm '+(m.value>0?'mod bolden':'væk fra bolden')+' i nedsvinget.',
- backDelta:m=>'Bevar rygvinklen: den ændrer sig ca. '+Math.abs(m.value).toFixed(0)+'° fra adresse til top/impact. Hold overkroppen ned over bolden længere.',
+ tempo:m=>m.value>3.6?'Nedsvinget er kort i forhold til baglæns ('+m.value.toFixed(1)+':1). Prøv at starte nedsvinget lidt roligere, og lad baglæns slaget være lidt hurtigere.':'Baglæns slaget er kort i forhold til nedsvinget ('+m.value.toFixed(1)+':1). Brug lidt længere tid på baglæns slag, og lad nedsvinget følge med.',
+ earlyExt:m=>'Prøv at holde bagdelen på linjen: hoften går ca. '+Math.abs(m.value).toFixed(0)+' cm '+(m.value>0?'mod bolden':'væk fra bolden')+' i nedsvinget.',
+ backDelta:m=>'Prøv at bevare rygvinklen: den ændrer sig ca. '+Math.abs(m.value).toFixed(0)+'° fra adresse til top/impact. Hold overkroppen ned over bolden længere.',
  headHeight:m=>'Hovedet '+(m.value>0?'rejser sig':'dykker')+' ca. '+Math.abs(m.value).toFixed(0)+' cm fra adresse til impact. Hold afstanden til bolden.',
  headSide:m=>'Hovedet flytter sig ca. '+Math.abs(m.value).toFixed(0)+' cm sideværts. Hold hovedet roligere gennem svinget.',
- planeP6:m=>'Hænderne er ca. '+m.value.toFixed(0)+' cm over svingplanet i P6. Lad armene falde mere ned i starten af nedsvinget.',
+ planeP6:m=>'Hænderne er ca. '+m.value.toFixed(0)+' cm over svingplanet i P6. Du kan prøve at lade armene falde mere ned i starten af nedsvinget.',
  planeTop:m=>'Hænderne er ca. '+m.value.toFixed(0)+' cm over planet ved top.',
  shoulderPlane:m=>'Skulderdrejningen er ca. '+Math.abs(m.value).toFixed(0)+'° fladere end rygvinklen. Drej skuldrene mere i et plan vinkelret på ryggen.',
  rearElbow:m=>'Bagerste albue løfter sig ca. '+m.value.toFixed(0)+' cm over skulderen ved top. Lad den pege mere nedad.',
@@ -462,7 +464,7 @@ const GA_ADV={
  sway:m=>'Hoften flytter sig ca. '+Math.abs(m.value).toFixed(0)+' cm væk fra target ved top. Drej mere end du skubber.',
  slide:m=>m.value<5?'Hoften går kun ca. '+m.value.toFixed(0)+' cm mod target ved impact. Start nedsvinget med en lille flytning mod target.':'Hoften går ca. '+m.value.toFixed(0)+' cm mod target ved impact, mere end nødvendigt.',
  headBehind:m=>'Hovedet er ikke bag bolden ved impact. Hold brystet og hovedet bag bolden gennem slaget.',
- shoulderTilt:m=>'Skulderhældningen ved top er ca. '+m.value.toFixed(0)+'°. Mål er 30–40° med forreste skulder ned.',
+ shoulderTilt:m=>'Skulderhældningen ved top er ca. '+m.value.toFixed(0)+'°. Et typisk udgangspunkt er 30–40° med forreste skulder ned, men dit eget udslag kan afvige.',
  leadArm:m=>'Forreste arm er bøjet til ca. '+m.value.toFixed(0)+'° ved top. Hold den mere strakt.',
  shaftLean:m=>'Skafthældningen ved impact er ca. '+m.value.toFixed(0)+'°. Hænderne bør være lidt foran bolden med jern.',
  pTempo:m=>'Puttetempoet er ca. '+m.value.toFixed(1)+':1. Mål er ca. 2:1: baglæns slag dobbelt så langt tid som fremad.',
@@ -475,11 +477,40 @@ const GA_ADV={
  pStart:m=>'Bolden startede ca. '+Math.abs(m.value).toFixed(1)+'° til '+(m.value>0?'højre':'venstre')+' for hullet. Tjek sigtet, og hvor bladet peger ved impact.',
  pWrist:m=>'Forreste håndled bryder ca. '+m.value.toFixed(0)+'°. Hold håndleddet stabilt gennem slaget.'
 };
-function gaAdvice(R,tol,putt){
+const GA_DRILL={
+ tempo:'Øvelse: 10 rolige sving ved 50–60 % fart, hvor du tæller "et-to-tre" op og "et" ned.',
+ earlyExt:'Øvelse: 10 sving med bagdelen let mod en væg eller stol, så du mærker, at den bliver bag linjen.',
+ backDelta:'Øvelse: 10 langsomme sving, hvor du fokuserer på at hælde fra hoften og holde ryggens vinkel.',
+ headHeight:'Øvelse: 10 sving med blikket på et fast punkt på bolden, og lad hovedet følge kroppen roligt.',
+ headSide:'Øvelse: 10 sving ved en væg eller dørkarm i afstand, hvor hovedet kun lige undgår at røre den.',
+ planeP6:'Øvelse: 10 halve sving, hvor du lader armene falde roligt ned i starten af nedsvinget.',
+ planeTop:'Øvelse: 10 halve sving med fokus på en rolig top.',
+ shoulderPlane:'Øvelse: 10 sving med en køllen over skuldrene, hvor du drejer brystet vinkelret på ryggen.',
+ rearElbow:'Øvelse: 10 sving med en håndklæde under bagerste overarm.',
+ rearKnee:'Øvelse: 10 sving med fokus på et let bøjet bagerste knæ.',
+ ballPos:'Øvelse: læg en kølle ned som reference for boldposition, og slå 10 bolde.',
+ stance:'Øvelse: markér bredden med to køller, og slå 10 bolde.',
+ sway:'Øvelse: 10 sving med en stol eller bag mod hoften, så du drejer frem for at skubbe væk.',
+ slide:'Øvelse: 10 sving, hvor du starter nedsvinget med en lille flytning mod target.',
+ headBehind:'Øvelse: 10 sving, hvor brystet bliver bag bolden til træf.',
+ shoulderTilt:'Øvelse: 10 sving med fokus på forreste skulder ned i baglæns.',
+ leadArm:'Øvelse: 10 halve sving med let strakt forreste arm.',
+ shaftLean:'Øvelse: 10 korte slag, hvor hænderne er lidt foran bolden ved træf.',
+ pTempo:'Øvelse: putt med et metronomtempo (fx 2:1 baglæns mod fremad).',
+ pLen:'Øvelse: 10 putts, hvor gennemslaget er mindst lige så langt som baglæns.',
+ pHead:'Øvelse: 10 putts, hvor du holder blikket på boldpunktet, efter bolden er væk (Quiet Eye).',
+ pHip:'Øvelse: 10 putts med en stol eller væg bag hoften.',pKnee:'Øvelse: 10 putts med et roligt underkrop.',
+ pEyes:'Øvelse: 10 putts, hvor du lader en bold falde fra øjnene og tjekker, hvor den lander.',
+ pRock:'Øvelse: 10 putts med fokus på et lige tempo og en jævn skulderbevægelse.',
+ pStart:'Øvelse: gate-øvelse med to tees lidt bredere end bolden, og kontrollér sigtet.',
+ pWrist:'Øvelse: 10 putts med et let, stabilt greb og stille håndled.'
+};
+function gaAdvice(R,tol,putt,sc){
+  try{if(sc&&sc.coverage<0.4)return{main:'For få målinger lykkedes i denne optagelse til et pålideligt råd. Optag igen med hele kroppen i billedet, godt lys og telefonen i ro.',more:[],withheld:true,coverage:sc.coverage}}catch(e){}
   const W=GA_WEIGHTS[putt?(R.view==='dtl'?'pdtl':'pfo'):R.view];
   const bad=R.metrics.filter(m=>m.status==='warn'&&W[m.id]).map(m=>({m,sev:W[m.id]*(1-(gaFrac(m,tol)||0))})).sort((a,b)=>b.sev-a.sev);
   if(!bad.length)return{main:'Solidt sving i det, appen kan måle. Hold tempoet og fortsæt med at optage med samme vinkel, så du kan følge udviklingen.',more:[]};
-  return{main:GA_ADV[bad[0].m.id](bad[0].m),mainId:bad[0].m.id,more:bad.slice(1,3).map(x=>GA_ADV[x.m.id](x.m))};
+  return{main:GA_ADV[bad[0].m.id](bad[0].m),mainId:bad[0].m.id,drill:GA_DRILL[bad[0].m.id]||'',why:'Det er den afvigelse fra dine egne tolerancer, der vejer tungest i scoren. Det er et forslag til ét fokus, ikke en facitliste.',more:bad.slice(1,3).map(x=>GA_ADV[x.m.id](x.m))};
 }
 
 /* ---------- opdel af et langt klip i enkeltsving ---------- */
@@ -538,13 +569,13 @@ function gaSetStats(items){
   const Ravg={view,putt:false,metrics:rows.filter(r=>r.mean!=null).map(r=>({id:r.id,label:r.label,unit:r.unit,value:r.mean,status:r.status,tol:r.tol,approx:false,explain:''}))};
   const tolm={};rows.forEach(r=>{if(r.tol)tolm[r.id]=r.tol});
   let advice=null,score=null;
-  if(Ravg.metrics.length&&GA_WEIGHTS[view]){try{score=gaScore(Ravg,tolm,view,false).value;advice=gaAdvice(Ravg,tolm,false)}catch(e){}}
+  if(Ravg.metrics.length&&GA_WEIGHTS[view]){try{const sc0=gaScore(Ravg,tolm,view,false);score=sc0.value;advice=gaAdvice(Ravg,tolm,false,sc0)}catch(e){}}
   const ranked=rows.filter(r=>r.rel!=null&&r.n>=3&&GA_WEIGHTS[view]&&GA_WEIGHTS[view][r.id]).sort((a,b)=>b.rel-a.rel);
   let bi=-1,wi=-1;scores.forEach((s,i)=>{if(s==null)return;if(bi<0||s>scores[bi])bi=i;if(wi<0||s<scores[wi])wi=i});
   return{used:ok,n:ok.length,scores,avgScore:sv.length?mean(sv):null,sdScore:sdev(sv),best:bi,worst:wi,rows,advice,scoreOfAvg:score,
     unstable:ranked.slice(0,2),stable:ranked.length>2?ranked.slice(-1):[]};
 }
-if(typeof module!=='undefined'&&module.exports&&0)module.exports={gaSegment,gaSetStats,GA_IDX,GA_TOL_DEFAULT,GA_WEIGHTS,GA_CLUBS,GA_CLUBLEN,gaAnalyse,gaRemeasure,gaPrepare,gaSwingPhases,gaPuttPhases,gaClubClass,gaScale,gaOneEuro,gaSide};
+if(typeof module!=='undefined'&&module.exports&&0)module.exports={gaSegment,gaSetStats,GA_IDX,GA_TOL_DEFAULT,GA_WEIGHTS,GA_CLUBS,GA_CLUBLEN,gaAnalyse,gaRemeasure,gaPrepare,gaSwingPhases,gaPuttPhases,gaClubClass,gaScale,gaOneEuro,gaSide,gaScore,gaAdvice};
 
 /* ===== Svinganalyse: app-lag (video, MediaPipe, UI, lager) ===== */
 const MP_VER='1.3.0';
@@ -965,15 +996,17 @@ function metricsHTML(R){
 }
 function resultHTML(it,live){
   const R=it.R;let h='';
-  h+='<div class="card"><div class="row2" style="align-items:center"><div><div class="score">'+(R.score&&fin(R.score.value)?R.score.value:'–')+'</div><div class="tiny">Score 0–100 · '+esc(it.club)+' · '+VN(it.view)+'</div></div><div class="tiny" style="line-height:1.6">'+(R.times?'Baglæns '+f1(R.times.backswing,2)+' s<br>Nedsving '+f1(R.times.downswing,2)+' s<br>':'')+'Billedfrekvens ca. '+Math.round(R.fps)+' fps</div></div></div>';
+  h+='<div class="card"><div class="row2" style="align-items:center"><div><div class="score">'+(R.score&&fin(R.score.value)?R.score.value:'–')+'</div><div class="tiny">'+(R.score&&R.score.prelim?'Foreløbig score':'Intern score')+' 0–100 · '+esc(it.club)+' · '+VN(it.view)+'</div></div><div class="tiny" style="line-height:1.6">'+(R.times?'Baglæns '+f1(R.times.backswing,2)+' s<br>Nedsving '+f1(R.times.downswing,2)+' s<br>':'')+'Billedfrekvens ca. '+Math.round(R.fps)+' fps</div></div></div>';
   (R.checks||[]).forEach(k=>{h+='<div class="card err tiny" style="color:var(--txt)">'+esc(k.text)+'</div>'});
   if(R.slowmoSuspect)h+='<div class="card err tiny" style="color:var(--txt)">Nedsvinget ser meget langsomt ud. Er videoen optaget i slowmotion? Vælg i så fald Slowmotion på startsiden og analysér igen.</div>';
-  h+='<h2>Dagens råd</h2><div class="card"><b>'+esc(R.advice.main)+'</b>'+(R.advice.more&&R.advice.more.length?'<div class="tiny" style="margin-top:8px;color:var(--txt)">'+R.advice.more.map(a=>'• '+esc(a)).join('<br>')+'</div>':'')+'</div>';
+  const sc0=R.score||{},cov=sc0.coverage!=null?Math.round(sc0.coverage*100):null;
+  if(cov!=null)h+='<div class="card tiny" style="color:var(--txt)">Datadækning: '+cov+' % af scorens vægt kunne måles'+(sc0.limited?'. For lidt til at give en score eller et råd.':sc0.prelim?'. Scoren er foreløbig.':'.')+' Metode v'+(sc0.method||1)+'. Analysen er en 2D-vurdering ud fra video, ikke en 3D-måling.</div>';
+  h+='<h2>Dagens fokus</h2><div class="card"><b>'+esc(R.advice.main)+'</b>'+(R.advice.why?'<div class="tiny" style="margin-top:6px;color:var(--txt)">'+esc(R.advice.why)+'</div>':'')+(R.advice.drill?'<div style="margin-top:8px">'+esc(R.advice.drill)+'</div>':'')+(R.advice.more&&R.advice.more.length?'<div class="tiny" style="margin-top:8px;color:var(--txt)"><b>Også værd at kigge på:</b><br>'+R.advice.more.map(a=>'• '+esc(a)).join('<br>')+'</div>':'')+'</div>';
   if(it.roll&&fin(it.roll.dev))h+='<div class="card"><b>Startlinje: ca. '+f1(Math.abs(it.roll.dev))+'° til '+it.roll.side+' for hullet</b>'+(fin(it.roll.kmh)?'<div class="tiny" style="margin-top:4px">Boldfart ca. '+f1(it.roll.kmh)+' km/t (skøn). Fulgte bolden i '+it.roll.n+' billeder.</div>':'')+'<div class="tiny" style="margin-top:4px">Mulig fejlmargin ca. ±1–2° ved god opsætning, større hvis kameraet ikke står på linjen mellem bold og hul eller kameravinklen i Indstillinger er forkert. Brug tallet til at sammenligne dig selv fra gang til gang.</div></div>';
   else if(it.rollErr)h+='<div class="card err tiny" style="color:var(--txt)">Startlinjen kunne ikke måles: '+esc(it.rollErr)+'</div>';
   h+='<h2>Målinger</h2><div class="card">'+metricsHTML(R)+'</div>'+(live===true?trackerCard(it):'');
   const rub=(R.score&&R.score.rubric)||[];
-  h+='<details class="card"><summary>Sådan er scoren regnet</summary><div class="tiny" style="color:var(--txt)">Hver måling har en vægt. Er målingen inden for målet, får den fulde point, ellers falder pointene med afstanden til målet. Målinger, der ikke kan måles, tæller ikke med.</div><table><tr><th>Måling</th><th>Vægt</th><th>Point</th></tr>'+rub.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+r.weight+'</td><td>'+(r.points==null?'–':f1(r.points))+'</td></tr>').join('')+'</table></details>';
+  h+='<details class="card"><summary>Sådan er scoren regnet</summary><div class="tiny" style="color:var(--txt)">Scoren er en intern vurdering i forhold til de tolerancer, du har valgt. Den er ikke en objektiv måling af dit samlede golfniveau. Hver måling har en vægt. Er målingen inden for målet, får den fulde point, ellers falder pointene med afstanden til målet. Målinger, der ikke kan måles, tæller ikke med.</div><table><tr><th>Måling</th><th>Vægt</th><th>Point</th></tr>'+rub.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+r.weight+'</td><td>'+(r.points==null?'–':f1(r.points))+'</td></tr>').join('')+'</table></details>';
   h+='<details class="card"><summary>Sådan har jeg målt</summary><div class="tiny" style="color:var(--txt);line-height:1.6">'+(R.how||[]).map(x=>'• '+esc(x)).join('<br>')+'<br>• Faser: '+Object.keys(R.phases||{}).map(k=>k+' = billede '+R.phases[k]).join(', ')+(R.notes&&R.notes.length?'<br>'+R.notes.map(n=>'• '+esc(n)).join('<br>'):'')+'<br>• Målinger markeret "ca." er skøn ud fra en 2D-video.</div></details>';
   h+='<details class="card"><summary>Mulig fejlmargin</summary><div class="tiny" style="color:var(--txt);line-height:1.6">Typiske tal, ikke målt på din telefon: vinkler ca. ±3–5°, afstande ca. ±2–4 cm, tempo ca. ±0,2 ved 120 fps eller mere (mere ved 30–60 fps). Startlinjen for putts ca. ±1–2° ved god opsætning. Fejlen bliver større ved dårligt lys, skæv telefon eller hvis dele af kroppen skjules. Brug tallene til at følge udviklingen over tid, ikke som absolut facit.</div></details>';
   return h;
@@ -1504,7 +1537,7 @@ function mount(el,h){
   paint();
 }
 /* ---------- backup ---------- */
-function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo,roll:it.roll||null,rollErr:it.rollErr||null,tracker:it.tracker||{},grp:it.grp||null}}
+function stripForExport(it){return{id:it.id,ts:it.ts,date:it.date,club:it.club,view:it.view,handed:it.handed,R:it.R,thumbs:it.thumbs||[],impactT:it.impactT,fps:it.fps,slowmo:it.slowmo,roll:it.roll||null,rollErr:it.rollErr||null,tracker:it.tracker||{},grp:it.grp||null,clipType:it.clip?(it.clipType||null):null,clipImpact:it.clip&&fin(it.clipImpact)?it.clipImpact:null}}
 async function exportAll(){try{return (await dbAll()).map(stripForExport)}catch(e){return[]}}
 function cleanItem(x){
   const okS=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -1514,15 +1547,29 @@ function cleanItem(x){
   const th=Array.isArray(x.thumbs)?x.thumbs.filter(t=>t&&okS(t.k,4)&&typeof t.img==='string'&&t.img.indexOf('data:image/jpeg;base64,')===0&&t.img.length<200000).slice(0,4):[];
   const ms=R.metrics.filter(m=>m&&okS(m.id,30)&&okS(m.label,120)&&okS(m.unit,10)&&['ok','warn','na','info'].includes(m.status)&&(m.value===null||fin(m.value))).map(m=>({id:m.id,label:m.label,unit:m.unit,value:m.value,status:m.status,tol:m.tol&&fin(m.tol.min)&&fin(m.tol.max)?{min:m.tol.min,max:m.tol.max}:null,approx:!!m.approx,explain:okS(m.explain,400)?m.explain:''}));
   const out=JSON.parse(JSON.stringify(R));out.metrics=ms;
-  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1,roll:x.roll&&fin(x.roll.dev)?{dev:x.roll.dev,side:x.roll.dev>0?'højre':'venstre',kmh:fin(x.roll.kmh)?x.roll.kmh:null,n:fin(x.roll.n)?x.roll.n:0}:null,rollErr:okS(x.rollErr,300)?x.rollErr:null,tracker:cleanTr(x.tracker),grp:x.grp&&okS(x.grp.id,40)&&fin(x.grp.i)&&fin(x.grp.n)&&x.grp.i>=1&&x.grp.i<=20&&x.grp.n>=1&&x.grp.n<=20?{id:x.grp.id,i:x.grp.i|0,n:x.grp.n|0}:null};
+  return{id:x.id,ts:x.ts,date:okS(x.date,12)?x.date:'',club:x.club,view:x.view,handed:x.handed==='L'?'L':'R',R:out,thumbs:th,impactT:fin(x.impactT)?x.impactT:null,fps:fin(x.fps)?x.fps:null,slowmo:fin(x.slowmo)?x.slowmo:1,roll:x.roll&&fin(x.roll.dev)?{dev:x.roll.dev,side:x.roll.dev>0?'højre':'venstre',kmh:fin(x.roll.kmh)?x.roll.kmh:null,n:fin(x.roll.n)?x.roll.n:0}:null,rollErr:okS(x.rollErr,300)?x.rollErr:null,tracker:cleanTr(x.tracker),clipType:okS(x.clipType,40)?x.clipType:null,clipImpact:fin(x.clipImpact)?x.clipImpact:null,grp:x.grp&&okS(x.grp.id,40)&&fin(x.grp.i)&&fin(x.grp.n)&&x.grp.i>=1&&x.grp.i<=20&&x.grp.n>=1&&x.grp.n<=20?{id:x.grp.id,i:x.grp.i|0,n:x.grp.n|0}:null};
 }
 function cleanTr(t){const o={};if(t&&typeof t==='object')TR_KEYS.forEach(k=>{if(fin(t[k])&&Math.abs(t[k])<5000)o[k]=t[k]});return o}
+const IMP={n:0,invalid:0,dup:0,total:0,added:[]};
 async function importAll(arr){
-  if(!Array.isArray(arr))return 0;let n=0;
+  if(!Array.isArray(arr))return 0;let n=0;IMP.n=0;IMP.invalid=0;IMP.dup=0;IMP.total=arr.length;IMP.added=[];
   const have=new Set((await dbAll()).map(x=>x.id));
-  for(const x of arr.slice(0,500)){const c=cleanItem(x);if(c&&!have.has(c.id)){await dbPut(c);have.add(c.id);n++}}
-  return n;
+  for(const x of arr){const c=cleanItem(x);if(!c){IMP.invalid++;continue}if(have.has(c.id)){IMP.dup++;continue}await dbPut(c);have.add(c.id);IMP.added.push(c.id);n++}
+  IMP.n=n;return n;
 }
-window.GolfAnalyse={mount,exportAll,importAll,cleanItem,version:1,_state:()=>({st,cur})};
+/* ---------- medier (video og klip) til komplet backup ---------- */
+async function mediaList(){
+  const out=[];(await dbAll()).forEach(x=>{
+    if(x.video&&typeof x.video==='object'&&x.video.size)out.push({id:x.id,kind:'video',blob:x.video,type:x.video.type||''});
+    if(x.clip&&typeof x.clip==='object'&&x.clip.size)out.push({id:x.id,kind:'clip',blob:x.clip,type:x.clipType||x.clip.type||''});
+  });return out;
+}
+async function putMedia(id,kind,blob,type){
+  const all=await dbAll(),it=all.find(x=>x.id===id);if(!it)return false;
+  if(kind==='video'){it.video=blob}else if(kind==='clip'){it.clip=blob;if(type)it.clipType=type}else return false;
+  await dbPut(it);return true;
+}
+async function stats(){const a=await dbAll();return{n:a.length,video:a.filter(x=>x.video&&x.video.size).length,clip:a.filter(x=>x.clip&&x.clip.size).length,bytes:a.reduce((t,x)=>t+((x.video&&x.video.size)||0)+((x.clip&&x.clip.size)||0),0)}}
+window.GolfAnalyse={mount,exportAll,importAll,importInfo:()=>Object.assign({},IMP),mediaList,putMedia,stats,cleanItem,version:1,_state:()=>({st,cur})};
 
 })();
